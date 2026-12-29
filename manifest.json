@@ -1,6 +1,6 @@
 {
   "version": "1.0.1",
   "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini.py",
-  "sha256": "aec6ccdc5f0ea5f0445252c06a91e96a8f1b332190b6824a11a8fdac387b324a",
+  "sha256": "bc89e159408dda3190a29922b1593acfc4b5b5fc8b94595b1210a602f866b721",
   "summary": "Добавлен публичный обновлятор: проверка версии, загрузка с проверкой SHA-256 и синтаксиса, резервная копия и откат."
 }
