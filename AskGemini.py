@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 TG_LIMIT = 4000
-PUBLIC_VERSION = "1.0.1"
+PUBLIC_VERSION = "1.0.2"
 PUBLIC_UPDATE_REPO = "Myxaxa1/AskGemini-Public"
 PUBLIC_MANIFEST_URL = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/manifest.json"
 MAX_MEDIA_BYTES = 15 * 1024 * 1024  # до этого размера файл отправляется прямо в запросе
@@ -7752,7 +7752,7 @@ class AskGeminiMod(loader.Module):
             "📊 <b>Модели и лимиты</b>\n"
             "<blockquote>"
             "┌ <code>.geminimodels</code> — модели и сколько запросов осталось\n"
-            "├ <code>.geminiusage</code> — расход за сегодня\n"
+            "├ <code>.geminiusage</code> — расход за сегодня\n├ <code>.geminiusageall</code> — общий расход за сегодня по всем API-ключам\n"
             "├ <code>.geminilimit модель число</code> — задать свой лимит\n"
             "├ <code>.geminiplan</code> — тариф, срок подписки, платные модели\n"
             "└ 🔑 <code>.geminikey</code> — несколько API-ключей: автосмена при исчерпании лимита, статистика по каждому"
@@ -8265,6 +8265,56 @@ class AskGeminiMod(loader.Module):
                 "(смотри на aistudio.google.com/rate-limit).</i>"
             )
         out.append("\n<i>Цифры примерные: считаются только по запросам из этого модуля.</i>")
+        await utils.answer(message, self._decorate("\n".join(out)))
+
+    @loader.command()
+    async def geminiusageall(self, message):
+        """— общий расход запросов и токенов за сегодня по всем API-ключам"""
+        raw = self._usage_raw()
+        combined = {}
+        used_keys = 0
+
+        for key_data in raw.get("keys", {}).values():
+            key_models = key_data.get("models", {}) if isinstance(key_data, dict) else {}
+            if key_models:
+                used_keys += 1
+            for name, stats in key_models.items():
+                item = combined.setdefault(name, {"req": 0, "in": 0, "out": 0, "exhausted": False})
+                item["req"] += int(stats.get("req", 0) or 0)
+                item["in"] += int(stats.get("in", 0) or 0)
+                item["out"] += int(stats.get("out", 0) or 0)
+                item["exhausted"] = item["exhausted"] or bool(stats.get("exhausted"))
+
+        current = self.config["model"]
+        total_req = sum(item["req"] for item in combined.values())
+        total_in = sum(item["in"] for item in combined.values())
+        total_out = sum(item["out"] for item in combined.values())
+        out = [
+            "📊 <b>Gemini · общий расход за сегодня</b>",
+            self._plan_line(),
+            f"<i>🗓 {raw['day']} (время Тихого океана) · 🔑 ключей с расходом: {used_keys} · 🔄 сброс через {self._reset_in()}</i>",
+            f"📨 Всего запросов: <b>{self._fmt(total_req)}</b>",
+            f"🔼 Вход: <b>{self._fmt(total_in)}</b> ток. · 🔽 Выход: <b>{self._fmt(total_out)}</b> ток.",
+        ]
+
+        if not combined:
+            out.append("\n<blockquote>Запросов пока не было ✨</blockquote>")
+
+        for name, stats in sorted(combined.items(), key=lambda kv: kv[0] != current):
+            title = f"🤖 <code>{name}</code>" + (" ⭐" if name == current else "")
+            rows = [
+                f"📨 Запросы: <b>{self._fmt(stats['req'])}</b>",
+                f"🔼 Вход: {self._fmt(stats['in'])} ток.",
+                f"🔽 Выход: {self._fmt(stats['out'])} ток.",
+            ]
+            if stats["exhausted"]:
+                rows.append("⛔ На одном из ключей зафиксирован ответ 429")
+            tree = [f"┌ {title}"]
+            for i, row in enumerate(rows):
+                tree.append(("└ " if i == len(rows) - 1 else "├ ") + row)
+            out.append("\n<blockquote>" + "\n".join(tree) + "</blockquote>")
+
+        out.append("\n<i>Учитываются все API-ключи, по которым сегодня были запросы, включая уже удалённые из настроек. Лимиты не суммируются: они зависят от каждого ключа отдельно.</i>")
         await utils.answer(message, self._decorate("\n".join(out)))
 
     @loader.command()
