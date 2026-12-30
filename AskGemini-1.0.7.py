@@ -2324,10 +2324,10 @@ class AskGeminiMod(loader.Module):
         """Получает курс из прямых API; при сбое основного источника использует резервный."""
         q = (query or "").strip()
         codes = self._currency_codes(q)
-        has_intent = bool(re.search(r"(?i)(курс|обмен|конверт|сколько\\s+стоит|почем|exchange\\s+rate|convert|\\bfx\\b)", q))
+        has_intent = bool(re.search(r"(?i)(курс|обмен|конверт|сколько\s+стоит|почем|exchange\s+rate|convert|\bfx\b)", q))
         if not has_intent and len(codes) < 2:
             return "", None
-        amount_match = re.search(r"(?<!\\d)(\\d+(?:[.,]\\d+)?)\\s*(тыс\\.?|k)?", q, re.I)
+        amount_match = re.search(r"(?<!\d)(\d+(?:[.,]\d+)?)\s*(тыс\.?|k)?", q, re.I)
         amount = float(amount_match.group(1).replace(",", ".")) if amount_match else 1.0
         if amount_match and amount_match.group(2):
             amount *= 1000
@@ -2335,7 +2335,7 @@ class AskGeminiMod(loader.Module):
             base, target = codes[0], codes[1]
         elif len(codes) == 1:
             base, target = codes[0], ("USD" if codes[0] == "RUB" else "RUB")
-        elif re.search(r"(?i)курс\\s+валют|курсы\\s+валют|основн\\w*\\s+валют", q):
+        elif re.search(r"(?i)курс\s+валют|курсы\s+валют|основн\w*\s+валют", q):
             base, target = "USD", "RUB"
         else:
             return "", None
@@ -7641,7 +7641,7 @@ class AskGeminiMod(loader.Module):
             await notify("🌦 <b>Запрашиваю актуальную погоду…</b>")
             await self._edit(status, await self._gdo_weather(req))
             return
-        currency_intent = bool(re.search(r"(?i)(курс|обмен|конверт|exchange\\s+rate|convert|\\bfx\\b)", req))
+        currency_intent = bool(re.search(r"(?i)(курс|обмен|конверт|exchange\s+rate|convert|\bfx\b)", req))
         if information_intent and not weather_intent and not action_intent and not currency_intent:
             if not self.config["api_key"]:
                 await self._edit(status, self.strings["no_key"])
