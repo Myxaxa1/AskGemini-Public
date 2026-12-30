@@ -24,7 +24,7 @@ jobs:
         run: |
           python - <<'PY'
           import ast, hashlib, pathlib
-          p = pathlib.Path("AskGemini-1.0.3.py")
+          p = pathlib.Path("AskGemini-1.0.4.py")
           raw = p.read_bytes()
           source = raw.decode("utf-8-sig")
           tree = ast.parse(source, filename=str(p))
