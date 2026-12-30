@@ -1,6 +1,6 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini.py",
-  "sha256": "9ff55e4d36a60ca14fc2c29c5839eff8b17d42dc1e52a8bb98ab20176434eec3",
-  "summary": "Добавлена команда .geminiusageall: общий расход запросов и токенов за сегодня по всем API-ключам."
+  "sha256": "c2c8c49ec066acd01e5cafd643cb053dcee3408fcb4bff2c924a7a5bbef09ac9",
+  "summary": "Добавлена команда .geminiversion для проверки установленной версии AskGemini. .geminiusageall доступна всем пользователям публичной сборки."
 }
