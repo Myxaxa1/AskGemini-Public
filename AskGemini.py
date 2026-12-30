@@ -1996,7 +1996,8 @@ class AskGeminiMod(loader.Module):
                     exhausted = exhausted or bool(m.get("exhausted"))
             return used, exhausted
 
-        by_cat = {}        for e in MODEL_LIMITS:
+        by_cat = {}
+        for e in MODEL_LIMITS:
             by_cat.setdefault(e[1], []).append(e)
 
         paid = self._plan()["paid"]
