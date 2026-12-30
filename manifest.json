@@ -1,6 +1,6 @@
 {
   "version": "1.0.5",
   "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.4.py",
-  "sha256": "2707498d87a6955862edb0c313da164b0a03f05f82835887b70f9813038100e4",
+  "sha256": "9d4db1ec05b17a37445daa6870789985a27a4046088486c5581b76c8d7bdff0c",
   "summary": "Исправлена маршрутизация GDO: актуальная информация и погода берутся из источников, добавлены автоматические уведомления о новых версиях и защита от частичного выполнения Telegram-планов."
 }
