@@ -7483,6 +7483,26 @@ class AskGeminiMod(loader.Module):
                     geo = await resp.json(content_type=None)
                 locations = geo.get("results") or []
                 if not locations:
+                    # Русские названия часто вводят в предложном падеже: «в Москве», «в Париже».
+                    candidates = [place]
+                    if place.lower().endswith("е"):
+                        stem = place[:-1]
+                        candidates.extend([stem, stem + "а"])
+                    elif place.lower().endswith("у"):
+                        stem = place[:-1]
+                        candidates.extend([stem, stem + "а"])
+                    elif place.lower().endswith("ом"):
+                        candidates.append(place[:-2])
+                    elif place.lower().endswith("ой"):
+                        candidates.extend([place[:-2], place[:-2] + "а"])
+                    for candidate in dict.fromkeys(x for x in candidates if x and x != place):
+                        async with session.get(geo_url, params={"name": candidate, "count": 1, "language": "ru", "format": "json"}) as resp:
+                            if resp.status == 200:
+                                geo = await resp.json(content_type=None)
+                                locations = geo.get("results") or []
+                            if locations:
+                                break
+                if not locations:
                     return "🌦 Не нашёл город «" + utils.escape_html(place) + "». Проверь название или уточни его."
                 loc = locations[0]
                 params = {
@@ -7852,6 +7872,7 @@ class AskGeminiMod(loader.Module):
             "🤖 <b>Действия в Telegram от твоего лица</b>\n"
             "<blockquote>"
             "┌ <code>.gdo просьба</code> — действие на твоём Telegram-аккаунте (полная команда: <code>.geminido</code>); пиши обычными словами, можно несколько действий сразу\n"
+            "├ 🌦 Вопросы о погоде и свежих событиях — GDO запрашивает внешние источники, а не угадывает данные\n"
             "├ ✉️ «напиши Васе, что опоздаю» · «напиши @user привет через 30 минут»\n"
             "├ 🎁 «отправь @user мишку за 15 звёзд» (с подтверждением)\n"
             "├ 🗑 «удали мои последние 5 сообщений» · ✏️ «исправь моё последнее сообщение на …»\n"
@@ -7922,6 +7943,7 @@ class AskGeminiMod(loader.Module):
             "├ <code>.geminiupdate</code> — проверить и установить публичное обновление\n"
             "├ <code>.geminiupdate check</code> — только проверить обновление\n"
             "├ <code>.geminirollback</code> — вернуть предыдущую версию\n"
+            "├ 🔔 Новая версия — автоматически сообщит в Избранное (проверка раз в 6 часов)\n"
             "└ <code>.geminihelp</code> — открыть эту справку"
             "</blockquote>\n"
             + "🤖 <b>Работает само</b>\n"
