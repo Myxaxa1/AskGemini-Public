@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 TG_LIMIT = 4000
-PUBLIC_VERSION = "1.0.5"
+PUBLIC_VERSION = "1.0.6"
 PUBLIC_UPDATE_REPO = "Myxaxa1/AskGemini-Public"
 PUBLIC_MANIFEST_URL = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/manifest.json"
 MAX_MEDIA_BYTES = 15 * 1024 * 1024  # до этого размера файл отправляется прямо в запросе
