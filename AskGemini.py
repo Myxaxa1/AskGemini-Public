@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 TG_LIMIT = 4000
-PUBLIC_VERSION = "1.0.3"
+PUBLIC_VERSION = "1.0.4"
 PUBLIC_UPDATE_REPO = "Myxaxa1/AskGemini-Public"
 PUBLIC_MANIFEST_URL = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/manifest.json"
 MAX_MEDIA_BYTES = 15 * 1024 * 1024  # до этого размера файл отправляется прямо в запросе
@@ -7816,10 +7816,14 @@ class AskGeminiMod(loader.Module):
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.get(url, allow_redirects=True) as response:
                 response.raise_for_status()
-                raw = await response.content.read(limit + 1)
-                if len(raw) > limit:
-                    raise RuntimeError("Файл обновления превышает допустимый размер 2 МБ.")
-                return raw
+                chunks = []
+                total = 0
+                async for chunk in response.content.iter_chunked(64 * 1024):
+                    total += len(chunk)
+                    if total > limit:
+                        raise RuntimeError("Файл обновления превышает допустимый размер 2 МБ.")
+                    chunks.append(chunk)
+                return b"".join(chunks)
 
     @staticmethod
     def _public_validate_source(raw):
