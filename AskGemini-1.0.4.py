@@ -3996,7 +3996,8 @@ class AskGeminiMod(loader.Module):
         if flt:
             kw["filter"] = flt
         if who is not None:
-            kw["from_user"] = who        if query:
+            kw["from_user"] = who
+        if query:
             kw["search"] = query
         res = await self._client.get_messages(ent, limit=0, **kw)
         return int(getattr(res, "total", 0) or 0)
