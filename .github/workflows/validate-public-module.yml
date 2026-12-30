@@ -20,19 +20,28 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Compile and verify module
+      - name: Validate manifest, SHA-256 and Python source
         run: |
           python - <<'PY'
-          import ast, hashlib, pathlib
+          import ast, hashlib, json, pathlib
+          manifest = json.loads(pathlib.Path("manifest.json").read_text(encoding="utf-8"))
+          url = manifest.get("module_url", "")
+          expected_path = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.4.py"
+          assert manifest.get("version") == "1.0.4", manifest
+          assert url == expected_path, url
           p = pathlib.Path("AskGemini-1.0.4.py")
           raw = p.read_bytes()
+          actual = hashlib.sha256(raw).hexdigest()
+          assert actual == manifest.get("sha256"), (actual, manifest.get("sha256"))
           source = raw.decode("utf-8-sig")
           tree = ast.parse(source, filename=str(p))
           compile(tree, str(p), "exec")
           assert any(isinstance(n, ast.ClassDef) and n.name == "AskGeminiMod" for n in tree.body)
+          print("MANIFEST: OK")
+          print("SHA256: OK")
           print("AST: OK")
           print("COMPILE: OK")
           print("AskGeminiMod: OK")
           print("SIZE:", len(raw))
-          print("SHA256:", hashlib.sha256(raw).hexdigest())
+          print("SHA256:", actual)
           PY
