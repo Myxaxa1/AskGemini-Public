@@ -1,6 +1,6 @@
 {
   "version": "1.0.8",
   "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.8.py",
-  "sha256": "1e9d119a38513ea00d75a07b77d1cc0fcd91b7d26f53c8bf3d2ef46924fcfffd",
+  "sha256": "f9fc791d231f32bfe1088d86590257bfe53467f295f2d27f348977daf76819d2",
   "summary": "Исправлена обработка курсов валют в GDO: резервные источники, расширенное распознавание валют и корректный вывод проверенного курса."
 }
