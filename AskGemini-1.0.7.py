@@ -2321,72 +2321,105 @@ class AskGeminiMod(loader.Module):
         return found
 
     async def _currency_context(self, query):
-        """Получает актуальный справочный FX-курс напрямую, а не из старых поисковых сниппетов."""
+        """Получает курс из прямых API; при сбое основного источника использует резервный."""
         q = (query or "").strip()
         codes = self._currency_codes(q)
-        has_intent = bool(re.search(r"(?i)(курс|обмен|конверт|сколько\s+стоит|exchange\s+rate|convert|\bfx\b)", q))
+        has_intent = bool(re.search(r"(?i)(курс|обмен|конверт|сколько\\s+стоит|почем|exchange\\s+rate|convert|\\bfx\\b)", q))
         if not has_intent and len(codes) < 2:
             return "", None
-        amount_match = re.search(r"(?<!\d)(\d+(?:[.,]\d+)?)\s*(?:тыс\.?|k)?", q, re.I)
+        amount_match = re.search(r"(?<!\\d)(\\d+(?:[.,]\\d+)?)\\s*(тыс\\.?|k)?", q, re.I)
         amount = float(amount_match.group(1).replace(",", ".")) if amount_match else 1.0
+        if amount_match and amount_match.group(2):
+            amount *= 1000
         if len(codes) >= 2:
             base, target = codes[0], codes[1]
         elif len(codes) == 1:
             base, target = codes[0], ("USD" if codes[0] == "RUB" else "RUB")
-        elif re.search(r"(?i)курс\s+валют|курсы\s+валют|основн\w+\s+валют", q):
+        elif re.search(r"(?i)курс\\s+валют|курсы\\s+валют|основн\\w*\\s+валют", q):
             base, target = "USD", "RUB"
         else:
             return "", None
         if base == target:
             return f"Запрошены одинаковые валюты ({base}); курс равен 1.", None
-        # Open ER API поддерживает в том числе RUB и публикует время последнего обновления.
-        url = f"https://open.er-api.com/v6/latest/{base}"
+        providers = (
+            ("Frankfurter", f"https://api.frankfurter.dev/v2/rate/{base.lower()}/{target.lower()}"),
+            ("ExchangeRate-API", f"https://open.er-api.com/v6/latest/{base}"),
+        )
+        rate = observed = provider = None
+        errors = []
         try:
-            async with self._session(12) as session:
-                async with session.get(url, headers={"User-Agent": WEB_UA}) as resp:
-                    if resp.status != 200:
-                        return "", None
-                    data = await resp.json(content_type=None)
-            if data.get("result") != "success":
-                return "", None
-            rate = (data.get("rates") or {}).get(target)
-            date = data.get("time_last_update_utc") or data.get("time_last_update_unix")
-            if not isinstance(rate, (int, float)) or not date:
-                return "", None
-            if isinstance(date, (int, float)):
-                date = datetime.datetime.fromtimestamp(date, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-            else:
-                date = str(date)
-            converted = amount * float(rate)
-            context = (
-                f"ПРЯМОЙ КУРС ВАЛЮТ ИЗ ExchangeRate-API Open Access. Последнее обновление источника: {date}. "
-                f"1 {base} = {float(rate):.8g} {target}. "
-                f"{amount:g} {base} = {converted:,.4f} {target}. "
-                "Это справочный агрегированный курс, а не гарантированный курс банка или обменника; возможны комиссии и спред. "
-                "Обязательно укажи время/дату обновления и не называй его курсом на текущую минуту."
-            )
-            return context, {"title": f"ExchangeRate-API — курс {base}/{target}, обновлено {date}", "url": url}
+            async with self._session(14) as session:
+                for name, url in providers:
+                    try:
+                        async with session.get(url, headers={"User-Agent": WEB_UA}) as resp:
+                            if resp.status != 200:
+                                errors.append(f"{name}: HTTP {resp.status}")
+                                continue
+                            data = await resp.json(content_type=None)
+                        if name == "Frankfurter":
+                            value, stamp = data.get("rate"), data.get("date")
+                        else:
+                            if data.get("result") != "success":
+                                errors.append(f"{name}: API status")
+                                continue
+                            value = (data.get("rates") or {}).get(target)
+                            stamp = data.get("time_last_update_utc") or data.get("time_last_update_unix")
+                            if isinstance(stamp, (int, float)):
+                                stamp = datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 and stamp:
+                            rate, observed, provider = float(value), str(stamp), name
+                            break
+                        errors.append(f"{name}: incomplete response")
+                    except Exception as ex:
+                        errors.append(f"{name}: {type(ex).__name__}")
+                        logger.debug("AskGemini: FX provider %s failed", name, exc_info=True)
         except Exception:
-            logger.debug("AskGemini: FX API lookup failed", exc_info=True)
+            logger.debug("AskGemini: FX session failed", exc_info=True)
+        if rate is None:
+            logger.warning("AskGemini: no FX provider returned %s/%s (%s)", base, target, "; ".join(errors))
             return "", None
+        converted = amount * rate
+        context = (
+            f"ПРЯМОЙ ПРОВЕРЕННЫЙ КУРС ИЗ {provider}. Дата данных источника: {observed}. "
+            f"1 {base} = {rate:.10g} {target}. {amount:g} {base} = {converted:,.4f} {target}. "
+            "Это справочный курс, а не гарантированный курс банка или обменника; возможны комиссии и спред. "
+            "Укажи дату данных и не называй курсом на текущую секунду."
+        )
+        source_url = providers[0][1] if provider == "Frankfurter" else providers[1][1]
+        return context, {"title": f"{provider} — {base}/{target}, дата {observed}", "url": source_url}
 
     async def _web_search(self, query, limit=10, report=None):
-        """Опрашивает поисковики одновременно и объединяет выдачу: ссылки, найденные несколькими, идут выше.
-        report (dict) — если передан, в него пишется {поисковик: (результаты, причина)}."""
+        """Опрашивает поисковики независимо: сбой одного не обрывает всю выдачу."""
         names = [n.strip().lower() for n in (self.config["web_engines"] or "").split(",")]
         names = [n for n in dict.fromkeys(names) if n in WEB_ENGINES_ALL] or list(WEB_ENGINES_ALL)
         async with self._session(35) as session:
-            outs = await asyncio.gather(*[self._run_engine(session, n, query) for n in names])
+            raw = await asyncio.gather(
+                *[self._run_engine(session, n, query) for n in names],
+                return_exceptions=True,
+            )
+        outs = []
+        for name, result in zip(names, raw):
+            if isinstance(result, BaseException):
+                logger.warning("AskGemini: search engine %s failed: %s", name, type(result).__name__)
+                outs.append(([], f"ошибка {type(result).__name__}"))
+                continue
+            if not isinstance(result, tuple) or len(result) != 2:
+                outs.append(([], "неверный ответ поисковика"))
+                continue
+            found, reason = result
+            outs.append((found if isinstance(found, list) else [], reason))
         self._last_engines = {n: (len(f), why) for n, (f, why) in zip(names, outs)}
         if report is not None:
             report.update(dict(zip(names, outs)))
         merged = {}
         for found, _reason in outs:
-            for rank, r in enumerate(found):
-                e = merged.setdefault(self._url_key(r["url"]), {**r, "score": 0.0})
-                e["score"] += 1.0 / (rank + 3)
-                if not e["snippet"] and r["snippet"]:
-                    e["snippet"] = r["snippet"]
+            for rank, item in enumerate(found):
+                if not isinstance(item, dict) or not item.get("url"):
+                    continue
+                entry = merged.setdefault(self._url_key(item["url"]), {**item, "score": 0.0})
+                entry["score"] += 1.0 / (rank + 3)
+                if not entry.get("snippet") and item.get("snippet"):
+                    entry["snippet"] = item["snippet"]
         return sorted(merged.values(), key=lambda e: -e["score"])[:limit]
 
     @loader.command()
@@ -7608,7 +7641,8 @@ class AskGeminiMod(loader.Module):
             await notify("🌦 <b>Запрашиваю актуальную погоду…</b>")
             await self._edit(status, await self._gdo_weather(req))
             return
-        if information_intent and not weather_intent and not action_intent:
+        currency_intent = bool(re.search(r"(?i)(курс|обмен|конверт|exchange\\s+rate|convert|\\bfx\\b)", req))
+        if information_intent and not weather_intent and not action_intent and not currency_intent:
             if not self.config["api_key"]:
                 await self._edit(status, self.strings["no_key"])
                 return
