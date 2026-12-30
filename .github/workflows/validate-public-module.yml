@@ -27,7 +27,7 @@ jobs:
           manifest = json.loads(pathlib.Path("manifest.json").read_text(encoding="utf-8"))
           url = manifest.get("module_url", "")
           expected_path = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.4.py"
-          assert manifest.get("version") == "1.0.5", manifest
+          assert manifest.get("version") == "1.0.6", manifest
           assert url == expected_path, url
           p = pathlib.Path("AskGemini-1.0.4.py")
           raw = p.read_bytes()
