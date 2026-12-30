@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 TG_LIMIT = 4000
-PUBLIC_VERSION = "1.0.6"
+PUBLIC_VERSION = "1.0.7"
 PUBLIC_UPDATE_REPO = "Myxaxa1/AskGemini-Public"
 PUBLIC_MANIFEST_URL = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/manifest.json"
 MAX_MEDIA_BYTES = 15 * 1024 * 1024  # до этого размера файл отправляется прямо в запросе
@@ -1614,18 +1614,9 @@ class AskGeminiMod(loader.Module):
             await utils.answer(status, f"⚠️ <b>Ошибка:</b> <code>{utils.escape_html(str(e))}</code>")
             return
 
-        if hide_links:
-            answer = self._strip_answer_links(answer)
+        # Strip URLs from answers because some chats remove messages containing links.
+        answer = self._strip_answer_links(answer)
         parts = self._chunks(utils.escape_html(answer))
-        if sources and not hide_links:
-            block = "🌐 <b>Источники:</b>\n" + "\n".join(
-                f'▫️ <a href="{_html.escape(s["url"], quote=True)}">{utils.escape_html(s["title"][:70] or s["url"])}</a>'
-                for s in sources[:3]
-            )
-            if len(parts[-1]) + len(block) > 3900:
-                parts.append(block)
-            else:
-                parts[-1] += "\n\n" + block
         if self.config["show_left"]:
             left = self._left_text(self.config["model"])
             if left:
@@ -7561,7 +7552,7 @@ class AskGeminiMod(loader.Module):
                     temp = (str(mins[i]) + "…" + str(maxs[i]) + "°C") if i < len(mins) and i < len(maxs) else "—"
                     chance = (" · осадки до " + str(rain[i]) + "%") if i < len(rain) and rain[i] is not None else ""
                     lines.append(label + ": " + temp + ", " + desc + chance)
-            lines.append("\nИсточник: <a href=\"https://open-meteo.com/\">Open-Meteo</a> · время: " + utils.escape_html(str(current.get("time") or data.get("timezone") or "не указано")))
+            lines.append("\nВремя обновления: " + utils.escape_html(str(current.get("time") or data.get("timezone") or "не указано")))
             return "\n".join(lines)
         except Exception as ex:
             logger.warning("AskGemini GDO weather source failed: %s", ex)
@@ -7586,15 +7577,7 @@ class AskGeminiMod(loader.Module):
         answer = (answer or "").strip()
         if not answer or answer == "(пустой ответ)":
             answer = "Не получилось сформировать ответ по найденным источникам."
-        links = []
-        for item in sources[:4]:
-            url = str(item.get("url") or "")
-            title = str(item.get("title") or url)
-            if url.startswith("http"):
-                links.append('• <a href="' + _html.escape(url, quote=True) + '">' + _html.escape(title[:120]) + "</a>")
-        if links:
-            answer += "\n\n<b>Источники</b>\n" + "\n".join(links)
-        return answer
+        return self._strip_answer_links(answer)
 
     async def _handle(self, status, req, ctx, quick=None):
         entity, reply = (ctx.get('entity'), ctx.get('reply'))
@@ -7683,8 +7666,6 @@ class AskGeminiMod(loader.Module):
                         .replace(",", " ")
                         + amount_line + date_line + disclaimer
                     )
-                    if fx_source and fx_source.get("url"):
-                        answer += f'\nИсточник: <a href="{utils.escape_html(fx_source["url"])}">ExchangeRate-API</a>'
                     await self._edit(status, answer)
                     return
         if quick:
