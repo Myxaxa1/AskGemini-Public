@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 TG_LIMIT = 4000
-PUBLIC_VERSION = "1.0.2"
+PUBLIC_VERSION = "1.0.3"
 PUBLIC_UPDATE_REPO = "Myxaxa1/AskGemini-Public"
 PUBLIC_MANIFEST_URL = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/manifest.json"
 MAX_MEDIA_BYTES = 15 * 1024 * 1024  # до этого размера файл отправляется прямо в запросе
@@ -7762,6 +7762,7 @@ class AskGeminiMod(loader.Module):
             "┌ <code>.geminiclear</code> — забыть историю диалога в этом чате\n"
             "├ <code>.geminiemoji</code> — премиум-эмодзи в оформлении (если доступен Premium)\n"
             "├ <code>.geminiwebtest</code> — проверить поисковики\n"
+            "├ <code>.geminiversion</code> — показать установленную версию AskGemini\\n"
             "├ <code>.geminiupdate</code> — проверить и установить публичное обновление\n"
             "├ <code>.geminiupdate check</code> — только проверить обновление\n"
             "├ <code>.geminirollback</code> — вернуть предыдущую версию\n"
@@ -8316,6 +8317,17 @@ class AskGeminiMod(loader.Module):
 
         out.append("\n<i>Учитываются все API-ключи, по которым сегодня были запросы, включая уже удалённые из настроек. Лимиты не суммируются: они зависят от каждого ключа отдельно.</i>")
         await utils.answer(message, self._decorate("\n".join(out)))
+
+    @loader.command()
+    async def geminiversion(self, message):
+        """— показать установленную версию публичной сборки AskGemini"""
+        await utils.answer(
+            message,
+            "ℹ️ <b>AskGemini</b>\\n"
+            f"Установленная версия: <code>{PUBLIC_VERSION}</code>\\n"
+            "Канал обновлений: <code>Myxaxa1/AskGemini-Public</code>\\n"
+            "Обновление: <code>.geminiupdate</code>",
+        )
 
     @loader.command()
     async def geminiclear(self, message):
