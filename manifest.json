@@ -1,6 +1,6 @@
 {
-  "version": "1.0.7",
-  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.7.py",
-  "sha256": "e3bbc92cb9200341d496adcb1ed051f502aeae032a204621320ea292818368bc",
-  "summary": "GDO: точные курсы валют с резервным источником; устойчивый поиск при сбое отдельных поисковиков."
+  "version": "1.0.8",
+  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.8.py",
+  "sha256": "1e9d119a38513ea00d75a07b77d1cc0fcd91b7d26f53c8bf3d2ef46924fcfffd",
+  "summary": "Исправлена обработка курсов валют в GDO: резервные источники, расширенное распознавание валют и корректный вывод проверенного курса."
 }
