@@ -26,7 +26,7 @@ jobs:
           import ast, hashlib, json, pathlib
           manifest = json.loads(pathlib.Path("manifest.json").read_text(encoding="utf-8"))
           url = manifest.get("module_url", "")
-          expected_path = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.4.py"
+          expected_path = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.4.py?release=1.0.7-2"
           assert manifest.get("version") == "1.0.7", manifest
           assert url == expected_path, url
           p = pathlib.Path("AskGemini-1.0.4.py")
