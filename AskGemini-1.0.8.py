@@ -2380,8 +2380,8 @@ class AskGeminiMod(loader.Module):
             return "", None
         converted = amount * rate
         context = (
-            f"Источник: {provider}\\n"
-            f"Дата данных: {observed}\\n"
+            f"Источник: {provider}\n"
+            f"Дата данных: {observed}\n"
             f"1 {base} = {rate:.10g} {target}\\n"
             f"{amount:g} {base} = {converted:,.4f} {target}\\n"
             "Справочный агрегированный курс; курс банка или обменника может отличаться из-за спреда и комиссий."
@@ -7674,7 +7674,7 @@ class AskGeminiMod(loader.Module):
             try:
                 fx_text, fx_source = await self._currency_context(req)
                 if fx_text:
-                    fx_reply = "💱 <b>Курс валют</b>\\n" + _html.escape(fx_text)
+                    fx_reply = "💱 <b>Курс валют</b>\n" + _html.escape(fx_text)
                     await self._edit(status, fx_reply)
                     return
                 await self._edit(
