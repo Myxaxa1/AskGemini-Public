@@ -1,6 +1,6 @@
 {
   "version": "1.0.7",
-  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.4.py?release=1.0.7-2",
+  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.7.py",
   "sha256": "f2ceeb16da2babe1c3ae5499a9bbac6e094dd6d89d45c3c5865e55275ac2e797",
   "summary": "GDO: погода и поиск актуальной информации без ссылок в сообщениях; исправлена обработка русских падежей городов. Автоуведомления о новых версиях."
 }
