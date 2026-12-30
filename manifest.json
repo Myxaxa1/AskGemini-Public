@@ -1,6 +1,6 @@
 {
   "version": "1.0.8",
   "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.8.py",
-  "sha256": "3ed3bb749d3c3cb9c26c056aa33fbb4af7cdab8d845757da9ef14fe003d16c25",
-  "summary": "Исправлены курсы валют и маршрутизация GDO; .cl всегда выполняет актуальный веб-поиск, а поиск устойчив к сбоям отдельных движков."
+  "sha256": "ab3272866e4834013a9c7e0a91f393aaf1174367ad3c95d6287533b1760d57e7",
+  "summary": "Исправлены курсы валют и маршрутизация GDO; .cl выполняет актуальный поиск и не подменяет его догадками при сбое."
 }
