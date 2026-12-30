@@ -2996,7 +2996,8 @@ class AskGeminiMod(loader.Module):
                 with wave.open(io.BytesIO(raw)) as w:
                     return w.readframes(w.getnframes()), w.getframerate(), model
             m = re.search(r"rate=(\d+)", mime or "")
-            return raw, int(m.group(1)) if m else 24000, model        rot = rot or {"tried": set(), "sw": []}
+            return raw, int(m.group(1)) if m else 24000, model
+        rot = rot or {"tried": set(), "sw": []}
         if await self._rotate_key(models[0], rot, notify=notify):
             return await self._tts(text, voice, notify, rot)
         if errors:
