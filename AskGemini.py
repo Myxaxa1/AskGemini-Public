@@ -7762,7 +7762,7 @@ class AskGeminiMod(loader.Module):
             "┌ <code>.geminiclear</code> — забыть историю диалога в этом чате\n"
             "├ <code>.geminiemoji</code> — премиум-эмодзи в оформлении (если доступен Premium)\n"
             "├ <code>.geminiwebtest</code> — проверить поисковики\n"
-            "├ <code>.geminiversion</code> — показать установленную версию AskGemini\\n"
+            "├ <code>.geminiversion</code> — показать установленную версию AskGemini\n"
             "├ <code>.geminiupdate</code> — проверить и установить публичное обновление\n"
             "├ <code>.geminiupdate check</code> — только проверить обновление\n"
             "├ <code>.geminirollback</code> — вернуть предыдущую версию\n"
@@ -8323,9 +8323,9 @@ class AskGeminiMod(loader.Module):
         """— показать установленную версию публичной сборки AskGemini"""
         await utils.answer(
             message,
-            "ℹ️ <b>AskGemini</b>\\n"
-            f"Установленная версия: <code>{PUBLIC_VERSION}</code>\\n"
-            "Канал обновлений: <code>Myxaxa1/AskGemini-Public</code>\\n"
+            "ℹ️ <b>AskGemini</b>\n"
+            f"Установленная версия: <code>{PUBLIC_VERSION}</code>\n"
+            "Канал обновлений: <code>Myxaxa1/AskGemini-Public</code>\n"
             "Обновление: <code>.geminiupdate</code>",
         )
 
