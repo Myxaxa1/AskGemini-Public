@@ -7484,19 +7484,24 @@ class AskGeminiMod(loader.Module):
                 locations = geo.get("results") or []
                 if not locations:
                     # Русские названия часто вводят в предложном падеже: «в Москве», «в Париже».
-                    candidates = [place]
-                    if place.lower().endswith("е"):
+                    candidates = []
+                    lower = place.lower()
+                    if lower.endswith("ске"):
+                        candidates.append(place[:-1])
+                    if lower.endswith("цке"):
+                        candidates.append(place[:-1])
+                    if lower.endswith("е"):
                         stem = place[:-1]
                         candidates.extend([stem, stem + "а"])
-                    elif place.lower().endswith("у"):
+                    elif lower.endswith("у"):
                         stem = place[:-1]
                         candidates.extend([stem, stem + "а"])
-                    elif place.lower().endswith("ом"):
+                    elif lower.endswith("ом"):
                         candidates.append(place[:-2])
-                    elif place.lower().endswith("ой"):
+                    elif lower.endswith("ой"):
                         candidates.extend([place[:-2], place[:-2] + "а"])
-                    for candidate in dict.fromkeys(x for x in candidates if x and x != place):
-                        async with session.get(geo_url, params={"name": candidate, "count": 1, "language": "ru", "format": "json"}) as resp:
+                    for candidate in dict.fromkeys(x.strip() for x in candidates if x and x.strip() and x.strip() != place):
+                        async with session.get(geo_url, params={"name": candidate, "count": 5, "language": "ru", "format": "json"}) as resp:
                             if resp.status == 200:
                                 geo = await resp.json(content_type=None)
                                 locations = geo.get("results") or []
