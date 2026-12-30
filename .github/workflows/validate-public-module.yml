@@ -1,0 +1,38 @@
+name: Validate public module
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "AskGemini*.py"
+      - "manifest.json"
+      - ".github/workflows/validate-public-module.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile and verify module
+        run: |
+          python - <<'PY'
+          import ast, hashlib, pathlib
+          p = pathlib.Path("AskGemini-1.0.3.py")
+          raw = p.read_bytes()
+          source = raw.decode("utf-8-sig")
+          tree = ast.parse(source, filename=str(p))
+          compile(tree, str(p), "exec")
+          assert any(isinstance(n, ast.ClassDef) and n.name == "AskGeminiMod" for n in tree.body)
+          print("AST: OK")
+          print("COMPILE: OK")
+          print("AskGeminiMod: OK")
+          print("SIZE:", len(raw))
+          print("SHA256:", hashlib.sha256(raw).hexdigest())
+          PY
