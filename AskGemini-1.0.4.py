@@ -5995,7 +5995,8 @@ class AskGeminiMod(loader.Module):
         me = await c.get_me()
         if me is None:
             raise RuntimeError("Telegram не вернул данные текущего пользователя")
-        first = (getattr(me, "first_name", None) or "").strip()        last = (getattr(me, "last_name", None) or "").strip()
+        first = (getattr(me, "first_name", None) or "").strip()
+        last = (getattr(me, "last_name", None) or "").strip()
         username = (getattr(me, "username", None) or "").strip()
         rows = ["👤 <b>Мой профиль Telegram</b>",
                 "Имя: " + (e(first) if first else "не указано"),
