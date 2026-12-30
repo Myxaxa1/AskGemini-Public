@@ -1607,6 +1607,13 @@ class AskGeminiMod(loader.Module):
                 )
                 await notify(self.strings["thinking"])
             else:
+                if hide_links:
+                    await utils.answer(
+                        status,
+                        "🌐 <b>Поиск сейчас недоступен или не вернул результатов.</b> " 
+                        "Не буду подменять актуальную информацию ответом по памяти. Попробуй позже.",
+                    )
+                    return
                 web_note = "⚠️ <i>Поиск в сети не сработал — ответ по памяти модели</i>\n"
 
         try:
