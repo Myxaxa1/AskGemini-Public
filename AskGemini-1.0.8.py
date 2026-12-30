@@ -1522,6 +1522,8 @@ class AskGeminiMod(loader.Module):
     async def _gemini(self, message, force_web):
         raw_command = (getattr(message, "raw_text", None) or getattr(message, "message", "") or "").strip()
         hide_links = bool(re.match(r"^[.!/](?:cl)(?:\s|$)", raw_command, re.I))
+        # .cl — отдельный режим поиска: всегда запрашивает свежие веб-источники, даже без WEB_HINT.
+        force_web = bool(force_web or hide_links)
         if not force_web and SAVE_HINT.search(utils.get_args_raw(message)):
             rep = await message.get_reply_message()
             if rep and getattr(rep, "media", None):
