@@ -8017,10 +8017,10 @@ class AskGeminiMod(loader.Module):
                     summary = str(manifest.get("summary") or "Вышло новое обновление AskGemini.")
                     await self._client.send_message(
                         "me",
-                        "🆕 <b>Доступно обновление AskGemini</b>\\n"
-                        + "Установлена версия: <code>" + _html.escape(PUBLIC_VERSION) + "</code>\\n"
-                        + "Новая версия: <code>" + _html.escape(version) + "</code>\\n\\n"
-                        + _html.escape(summary) + "\\n\\n"
+                        "🆕 <b>Доступно обновление AskGemini</b>\n"
+                        + "Установлена версия: <code>" + _html.escape(PUBLIC_VERSION) + "</code>\n"
+                        + "Новая версия: <code>" + _html.escape(version) + "</code>\n\n"
+                        + _html.escape(summary) + "\n\n"
                         + "Установить: <code>.geminiupdate</code> · Проверить: <code>.geminiupdate check</code>",
                         parse_mode="html",
                     )
