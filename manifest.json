@@ -1,6 +1,6 @@
 {
   "version": "1.0.3",
   "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini.py",
-  "sha256": "c2c8c49ec066acd01e5cafd643cb053dcee3408fcb4bff2c924a7a5bbef09ac9",
+  "sha256": "efade7cd283c80401b02b6d31c7412df36040d259055bd2bc722933a9360b2ce",
   "summary": "Добавлена команда .geminiversion для проверки установленной версии AskGemini. .geminiusageall доступна всем пользователям публичной сборки."
 }
