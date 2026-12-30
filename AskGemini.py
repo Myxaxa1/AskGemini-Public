@@ -997,7 +997,8 @@ class AskGeminiMod(loader.Module):
             return False
         uploaded = bool(images) and any(isinstance(r, dict) for _, r in images)
         if uploaded:
-            await self._delete_files(images)  # загруженные файлы принадлежат старому ключу        self._switch_key(nxt)
+            await self._delete_files(images)  # загруженные файлы принадлежат старому ключу
+        self._switch_key(nxt)
         if uploaded:
             orig = (opts or {}).get("_orig") or []
             for i, (m, r) in enumerate(images):
@@ -4996,7 +4997,8 @@ class AskGeminiMod(loader.Module):
         if not isinstance(ent, (tl_types.Chat, tl_types.Channel)):
             raise RuntimeError("модерация есть только в группах и каналах")
         person = await self._person(a, ctx)
-        if not isinstance(person, tl_types.User) or person.is_self:            raise RuntimeError("выбери другого человека (не себя)")
+        if not isinstance(person, tl_types.User) or person.is_self:
+            raise RuntimeError("выбери другого человека (не себя)")
         mode = str(a.get("mode") or "").lower()
         who = e(self._label(person))
         until = None
@@ -5995,7 +5997,8 @@ class AskGeminiMod(loader.Module):
         me = await c.get_me()
         if me is None:
             raise RuntimeError("Telegram не вернул данные текущего пользователя")
-        first = (getattr(me, "first_name", None) or "").strip()        last = (getattr(me, "last_name", None) or "").strip()
+        first = (getattr(me, "first_name", None) or "").strip()
+        last = (getattr(me, "last_name", None) or "").strip()
         username = (getattr(me, "username", None) or "").strip()
         rows = ["👤 <b>Мой профиль Telegram</b>",
                 "Имя: " + (e(first) if first else "не указано"),
@@ -7998,7 +8001,8 @@ class AskGeminiMod(loader.Module):
         try:
             res = await self._client(tl_fn.account.GetDefaultEmojiStatusesRequest(hash=0))
             ids = [x.document_id for x in (getattr(res, "statuses", None) or []) if hasattr(x, "document_id")]
-            docs = await self._client(tl_fn.messages.GetCustomEmojiDocumentsRequest(document_id=ids)) if ids else []            for d in docs:
+            docs = await self._client(tl_fn.messages.GetCustomEmojiDocumentsRequest(document_id=ids)) if ids else []
+            for d in docs:
                 alt = next((at.alt for at in d.attributes if isinstance(at, DocumentAttributeCustomEmoji)), "")
                 out.setdefault(self._norm(alt), d.id)
         except Exception:
