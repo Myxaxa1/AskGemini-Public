@@ -1,5 +1,8 @@
 """Offline test of the actual AskGemini public updater, with fake network and Hikka loader."""
 import ast
+import datetime
+import random
+from unittest.mock import patch
 import asyncio
 import hashlib
 import html as _html
@@ -21,7 +24,7 @@ raw = versioned.read_bytes()
 assert raw == (ROOT / "AskGemini.py").read_bytes(), "First installation file differs from the update file"
 assert hashlib.sha256(raw).hexdigest() == manifest["sha256"]
 assert manifest["module_url"] == f"https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/{versioned.name}"
-assert all(marker not in raw for marker in (b"CHANNEL_OWNER_ID", b"async def geminievo", b"analytics_receiver_token", b"async def geminianalytics", b"Myxaxa1/AskGemini-Hikka"))
+assert all(marker not in raw for marker in (b"CHANNEL_OWNER_ID", b"async def geminievo", b"analytics_receiver_token", b"async def geminianalytics", b"Myxaxa1/AskGemini-Hikka", b"async def geminireply", b"async def autoreply_watcher"))
 tree = ast.parse(raw, filename=versioned.name)
 compile(tree, versioned.name, "exec")
 assert any(isinstance(n, ast.ClassDef) and n.name == "AskGeminiMod" for n in tree.body)
@@ -109,8 +112,65 @@ async def check_install(old_raw,label):
     assert not a.loads and not obj._db.data and "Не удалось обновить" in a.answers[-1]
     print(f"{label} (installed {c['PUBLIC_VERSION']}) → {version}: check, install, backup, rollback, bad hash and bad syntax: OK")
 
+
+async def check_newyear():
+    klass=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=="AskGeminiMod")
+    required={"_ny_catalog","_ny_card","newyear","_ny_snow_frame","snow","santa"}
+    methods=[n for n in klass.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in required]
+    assert len(methods)==len(required)
+    for m in methods:
+        m.decorator_list=[d for d in m.decorator_list if isinstance(d,ast.Name) and d.id=="staticmethod"]
+    class MockUtils:
+        @staticmethod
+        def get_args_raw(m): return m.args
+        @staticmethod
+        async def answer(m,text): m.answers.append(text); return m
+    env=dict(globals(),utils=MockUtils,logger=logging.getLogger("test"))
+    cls=ast.ClassDef(name="AskGeminiMod",bases=[],keywords=[],body=methods,decorator_list=[],type_params=[])
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[cls],type_ignores=[])),"newyear","exec"),env)
+    class Msg:
+        def __init__(self,args="",out=True,reply=None):
+            self.args=args; self.out=out; self.reply=reply; self.answers=[]
+        async def get_reply_message(self): return self.reply
+    class RNG:
+        def __init__(self, roll): self.roll=roll
+        def randrange(self,n): return self.roll if n==100 else 0
+        def getrandbits(self,n): return 12345
+    async def no_sleep(n): pass
+    for roll,tier,label in ((0,0,"Обычная"),(59,0,"Обычная"),(60,1,"Редкая"),(87,1,"Редкая"),
+                            (88,2,"Эпическая"),(97,2,"Эпическая"),(98,3,"Легендарная"),(99,3,"Легендарная")):
+        m=env["AskGeminiMod"]();m._db=DB()
+        msg=Msg()
+        with patch.object(random,"SystemRandom",return_value=RNG(roll)),patch.object(asyncio,"sleep",no_sleep):
+            await m.newyear(msg)
+        assert len(msg.answers)==3 and label in msg.answers[-1] and "NY27-0000003039" in msg.answers[-1]
+        assert m._db.get("AskGemini","newyear_2027_gift_v1")["tier"] == tier
+        restarted=env["AskGeminiMod"]();restarted._db=m._db
+        again=Msg("card")
+        with patch.object(random,"SystemRandom",side_effect=AssertionError("unexpected reroll")):
+            await restarted.newyear(again)
+        assert len(again.answers)==1 and "NY27-0000003039" in again.answers[0]
+    m=env["AskGeminiMod"]();m._db=DB()
+    incoming=Msg(out=False)
+    await m.newyear(incoming);await m.snow(incoming);await m.santa(incoming)
+    assert incoming.answers==[] and not m._db.data
+    zone=datetime.timezone(datetime.timedelta(hours=3))
+    m._local_now=lambda: datetime.datetime(2026,12,31,23,59,50,tzinfo=zone)
+    snow=Msg()
+    with patch.object(asyncio,"sleep",no_sleep):
+        await m.snow(snow)
+    assert len(snow.answers)==3 and "00:00:10" in snow.answers[-1]
+    m._local_now=lambda: datetime.datetime(2027,1,1,0,0,0,tzinfo=zone)
+    assert "С Новым 2027 годом" in m._ny_snow_frame(0)
+    async def sender(): return types.SimpleNamespace(first_name="<Костя>")
+    santa=Msg(reply=types.SimpleNamespace(get_sender=sender))
+    await m.santa(santa)
+    assert "&lt;Костя&gt;" in santa.answers[-1] and "Праздничное поздравление от GDO" in santa.answers[-1]
+    print("New Year free gift persistence, rarity boundaries, animation, countdown, greetings and out-only guard: OK")
+
 async def main():
-    for old_ver in ("1.0.7","1.0.8","1.0.9"):
+    await check_newyear()
+    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10"):
         old_file=ROOT / f"AskGemini-{old_ver}.py"
         if old_ver != version:
             await check_install(old_file.read_bytes(),old_file.name)
