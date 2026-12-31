@@ -154,6 +154,8 @@ async def check_newyear():
     incoming=Msg(out=False)
     await m.newyear(incoming);await m.snow(incoming);await m.santa(incoming)
     assert incoming.answers==[] and not m._db.data
+    bad=Msg("reset"); await m.newyear(bad)
+    assert bad.answers and not m._db.data
     zone=datetime.timezone(datetime.timedelta(hours=3))
     m._local_now=lambda: datetime.datetime(2026,12,31,23,59,50,tzinfo=zone)
     snow=Msg()
