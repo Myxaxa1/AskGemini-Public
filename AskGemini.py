@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 TG_LIMIT = 4000
-PUBLIC_VERSION = "1.0.10"
+PUBLIC_VERSION = "1.0.11"
 # Заполняются только после проверки выделенного публичного бота. Не токены.
 ANALYTICS_RECEIVER_USERNAME = "geminilog_bot"
 ANALYTICS_RECEIVER_ID = 9020401225
@@ -10315,6 +10315,8 @@ class AskGeminiMod(loader.Module):
             "2️⃣ Вставь его: <code>.cfg AskGemini</code> → api_key\n"
             "3️⃣ Спроси: <code>.gemini привет</code>"
             "</blockquote>\n"
+            "🎄 <b>Новый год 2027</b>\n"
+            "<blockquote><code>.newyear</code> — бесплатная карточка-сюрприз · <code>.snow</code> — ёлка и отсчёт · <code>.santa</code> — поздравление (можно ответом)</blockquote>\n"
             "💬 <b>Спросить Gemini</b>\n"
             "<blockquote>"
             "┌ <code>.cl вопрос</code> — поиск информации и ответы Gemini (алиас: <code>.gemini</code>)\n"
@@ -10584,6 +10586,147 @@ class AskGeminiMod(loader.Module):
             await self._play_install(msg)
             return
         await utils.answer(message, self._decorate(self._menu()))
+
+    # ---------- Новогодний мини-ивент GDO 2027 (без API и платежей) ----------
+
+    @staticmethod
+    def _ny_catalog():
+        # Номинальные шансы: 60 / 28 / 10 / 2%. Только игровые карточки.
+        return (
+            ("Обычная", "❄️", 60, (
+                ("Снежинка", "В 2027 найдётся время на самое важное."),
+                ("Мандарин", "Пусть приятные мелочи случаются чаще."),
+                ("Тёплый шарф", "В новом году станет больше уютных вечеров."),
+                ("Снежный фонарь", "Пусть даже в пасмурный день найдётся повод улыбнуться."),
+            )),
+            ("Редкая", "💎", 28, (
+                ("Ледяной кристалл", "Пусть новое увлечение откроет неожиданные возможности."),
+                ("Полярная звезда", "Смелый шаг может привести к хорошим переменам."),
+                ("Северное сияние", "Пусть год запомнится яркими встречами."),
+            )),
+            ("Эпическая", "🌌", 10, (
+                ("Зимняя комета", "Пусть мечта, которую давно откладывал, станет планом."),
+                ("Космическая ёлка", "В новом году желаем идей, которые удивят даже тебя."),
+            )),
+            ("Легендарная", "👑", 2, (
+                ("Золотой подарок GDO", "Пусть 2027 станет годом больших побед и настоящего счастья."),
+            )),
+        )
+
+    def _ny_card(self, record, repeated=False):
+        rarity, icon, chance, cards = self._ny_catalog()[record["tier"]]
+        title, fortune = cards[record["card"]]
+        intro = "Твой сохранённый подарок" if repeated else "ПОДАРОК ОТКРЫТ!"
+        return (
+            "🎄 <b>GDO · NEW YEAR 2027</b>\n"
+            f"<i>{intro}</i>\n\n"
+            f"　✦ ━━━━━━━ ✦\n　　{icon}　🎁　{icon}\n"
+            f"　<b>{title}</b>\n　✦ ━━━━━━━ ✦\n"
+            f"🏷 <b>{rarity}</b> · шанс {chance}%\n"
+            f"🔖 Карточка <code>NY27-{record['serial']}</code>\n\n"
+            f"<blockquote>🔮 {fortune}</blockquote>\n"
+            "✨ С Новым годом от команды AskGemini!\n"
+            "<i>Бесплатный сувенир, не NFT и не подарок Telegram.</i>"
+        )
+
+    @loader.command()
+    async def newyear(self, message):
+        """— открыть свой бесплатный новогодний подарок 2027; повторно — посмотреть карточку"""
+        if not getattr(message, "out", False):
+            return
+        if utils.get_args_raw(message).strip().lower() not in ("", "card", "карточка"):
+            await utils.answer(message, "🎁 <code>.newyear</code> — открыть подарок или посмотреть сохранённую карточку.")
+            return
+        # До первого await: один результат на локальную базу аккаунта Hikka.
+        # Сохранение ДО анимации, чтобы перезапуск или сбой отправки не менял карточку.
+        catalog = self._ny_catalog()
+        record = self._db.get("AskGemini", "newyear_2027_gift_v1", None)
+        if record is not None:
+            valid = (isinstance(record, dict)
+                     and type(record.get("tier")) is int and 0 <= record["tier"] < len(catalog)
+                     and type(record.get("card")) is int and 0 <= record["card"] < len(catalog[record["tier"]][3])
+                     and isinstance(record.get("serial"), str) and re.fullmatch(r"[A-F0-9]{10}", record["serial"]))
+            if not valid:
+                await utils.answer(message, "🎁 Сохранённая карточка повреждена. Новый подарок автоматически не выдаётся.")
+                return
+            await utils.answer(message, self._ny_card(record, repeated=True))
+            return
+        rng = random.SystemRandom()
+        roll = rng.randrange(100)
+        tier = 0 if roll < 60 else 1 if roll < 88 else 2 if roll < 98 else 3
+        record = {"tier": tier, "card": rng.randrange(len(catalog[tier][3])),
+                  "serial": f"{rng.getrandbits(40):010X}"}
+        try:
+            self._db.set("AskGemini", "newyear_2027_gift_v1", record)
+            if self._db.get("AskGemini", "newyear_2027_gift_v1", None) != record:
+                raise RuntimeError("gift was not saved")
+        except Exception:
+            await utils.answer(message, "🎁 Не удалось сохранить подарок. Попробуй чуть позже.")
+            return
+        # Редактируем только одно сообщение; никаких рассылок и запросов к моделям.
+        msg = await utils.answer(message, "🎄 <b>Подарок от GDO</b>\n\n　　🎁\n　❄️　　❄️\n\n<i>Развязываем ленту...</i>")
+        await asyncio.sleep(0.9)
+        try:
+            await utils.answer(msg, "🎄 <b>Подарок от GDO</b>\n\n　✨ 🎁 ✨\n\n<i>Внутри что-то сияет...</i>")
+            await asyncio.sleep(0.9)
+            await utils.answer(msg, self._ny_card(record))
+        except Exception:
+            # При сбое edit не спамим. Повторный запуск покажет уже сохранённую карточку.
+            logger.debug("New Year animation interrupted", exc_info=True)
+
+    def _ny_snow_frame(self, frame):
+        now = self._local_now()
+        target = datetime.datetime(2027, 1, 1, tzinfo=now.tzinfo)
+        seconds = max(0, int((target - now).total_seconds()))
+        days, rest = divmod(seconds, 86400)
+        hours, rest = divmod(rest, 3600)
+        minutes, sec = divmod(rest, 60)
+        if now >= target:
+            countdown = "🎆 <b>С Новым 2027 годом!</b>"
+        else:
+            countdown = f"До 2027: <b>{f'{days} д. ' if days else ''}{hours:02}:{minutes:02}:{sec:02}</b> · {now:%Z}"
+        trees = (
+            "❄️　　　❄️\n　　 ⭐\n　　🎄\n　 🎁　🎁",
+            "　　❄️\n　　 🌟\n　　🎄　❄️\n　🎁　🎁",
+            "❄️　　✨　❄️\n　　 ⭐\n　　🎄\n　 🎁　🎁",
+        )
+        return "🎄 <b>Новогодняя ёлка GDO</b>\n\n" + trees[frame % 3] + "\n\n" + countdown + "\n<i>Часы обновляются во время анимации; .snow — обновить.</i>"
+
+    @loader.command()
+    async def snow(self, message):
+        """— праздничная ёлка с короткой анимацией и обратным отсчётом до 2027"""
+        if not getattr(message, "out", False):
+            return
+        msg = await utils.answer(message, self._ny_snow_frame(0))
+        try:
+            for frame in (1, 2):
+                await asyncio.sleep(1.0)
+                await utils.answer(msg, self._ny_snow_frame(frame))
+        except Exception:
+            logger.debug("New Year tree animation interrupted", exc_info=True)
+
+    @loader.command()
+    async def santa(self, message):
+        """— отправить новогоднее поздравление в текущем чате; можно ответом на сообщение"""
+        if not getattr(message, "out", False):
+            return
+        reply = await message.get_reply_message()
+        name = ""
+        if reply is not None:
+            try:
+                sender = await reply.get_sender()
+                name = str(getattr(sender, "first_name", "") or "").strip()[:60]
+                name = re.sub(r"[\r\n\t]+", " ", name)
+            except Exception:
+                pass
+        greeting = ("🎅 <b>" + _html.escape(name) + ", с Новым годом!</b>") if name else "🎅 <b>С Новым 2027 годом!</b>"
+        wishes = (
+            "Пусть в новом году будет больше поводов радоваться, меньше поводов нервничать и побольше удачи!",
+            "Желаем здоровья, верных друзей, крутых идей и чтобы всё задуманное получилось!",
+            "Пусть 2027 принесёт тёплые встречи, яркие моменты и целый мешок хороших новостей!",
+            "Дед Мороз передаёт: пусть проблемы тают, как снег, а хороших событий становится только больше!",
+        )
+        await utils.answer(message, greeting + "\n\n<blockquote>" + random.choice(wishes) + "</blockquote>\n\n🎄 <i>Праздничное поздравление от GDO.</i>")
 
     # ---------- премиум-эмодзи ----------
 
