@@ -21,7 +21,7 @@ raw = versioned.read_bytes()
 assert raw == (ROOT / "AskGemini.py").read_bytes(), "First installation file differs from the update file"
 assert hashlib.sha256(raw).hexdigest() == manifest["sha256"]
 assert manifest["module_url"] == f"https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/{versioned.name}"
-assert b"CHANNEL_OWNER_ID" not in raw and b"async def geminievo" not in raw
+assert all(marker not in raw for marker in (b"CHANNEL_OWNER_ID", b"async def geminievo", b"analytics_receiver_token", b"async def geminianalytics", b"Myxaxa1/AskGemini-Hikka"))
 tree = ast.parse(raw, filename=versioned.name)
 compile(tree, versioned.name, "exec")
 assert any(isinstance(n, ast.ClassDef) and n.name == "AskGeminiMod" for n in tree.body)
@@ -110,7 +110,7 @@ async def check_install(old_raw,label):
     print(f"{label} (installed {c['PUBLIC_VERSION']}) → {version}: check, install, backup, rollback, bad hash and bad syntax: OK")
 
 async def main():
-    for old_ver in ("1.0.7","1.0.8"):
+    for old_ver in ("1.0.7","1.0.8","1.0.9"):
         old_file=ROOT / f"AskGemini-{old_ver}.py"
         if old_ver != version:
             await check_install(old_file.read_bytes(),old_file.name)
