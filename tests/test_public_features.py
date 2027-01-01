@@ -274,8 +274,18 @@ class FluxTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_optional_blank_and_unrelated_commands(self):
         self.m.config["flux_api_token"]=""
-        await self.command("нарисуй космос")
-        self.assertEqual(self.old,["нарисуй космос"])
+        chat=Chat(123)
+        src=SimpleNamespace(id=55,chat_id=123,raw_text="Создай изображение зимней улицы",media=None)
+        for text, reply in (("нарисуй космос",None),("создай логотип",None),
+                            ("дорисуй ему усы",self.photo()),("сделай",src),
+                            ("нарисуй по этому промпту",src)):
+            msg=await self.command(text,chat=chat,reply=reply)
+            self.assertIn("подключи FLUX",msg.answers[-1])
+            self.assertIn("flux_account_id",msg.answers[-1])
+        msg=await self.command("сгенерируй видео")
+        self.assertIn("Генерация видео пока не поддерживается",msg.answers[-1])
+        self.assertEqual(self.old,[])
+        self.assertEqual(self.posts,[]);self.assertEqual(self.prompts,[]);self.assertEqual(self.downloads,[])
         msg=await self.command("flux статус")
         self.assertIn("flux_account_id",msg.answers[-1])
         self.assertNotIn(self.ACCOUNT,msg.answers[-1])
@@ -284,6 +294,20 @@ class FluxTests(unittest.IsolatedAsyncioTestCase):
             await self.command(text)
             self.assertEqual(self.old[-1],text)
         self.assertEqual(self.posts,[]);self.assertEqual(self.prompts,[])
+
+    async def test_legacy_generation_removed(self):
+        tree=ast.parse(SOURCE.read_text(encoding="utf-8"))
+        names={n.name for n in ast.walk(tree) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))}
+        for name in ("geminisvg","_parse_svg","_gdo_create_image"):
+            self.assertNotIn(name,names)
+        self.assertNotIn("cairosvg",SOURCE.read_text(encoding="utf-8").lower())
+        self.m.config["flux_daily_limit"]=8
+        await self.command("создай логотип кофейни")
+        self.assertEqual(len(self.posts),1)
+        self.assertEqual(self.old,[])
+        msg=await self.command("сгенерируй видео")
+        self.assertIn("Генерация видео пока не поддерживается",msg.answers[-1])
+        self.assertEqual(len(self.posts),1)
 
     async def test_invalid_key_or_missing_gemini_and_privacy(self):
         self.m.config["flux_account_id"]="evil.example/path"
@@ -391,7 +415,7 @@ class FluxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.posts),count)
 
 
-    async def test_reply_long_prompt_and_natural_wording_use_flux_not_svg(self):
+    async def test_reply_long_prompt_and_natural_wording_use_flux(self):
         chat=Chat(123)
         original="Создай высокодетализированное кинематографическое изображение зимней улицы, неоновое освещение."
         src=SimpleNamespace(id=55,chat_id=123,raw_text=original,media=None)
@@ -427,7 +451,7 @@ class FluxTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("том же чате",msg.answers[-1])
         self.assertEqual(len(self.posts),1)
         self.assertEqual(len(self.prompts),1)
-        for req in ("нарисуй SVG иконку","создай канал и картинку","сделай таблицу"):
+        for req in ("создай канал и картинку","сделай таблицу","скинь видео"):
             await self.command(req,chat=chat)
             self.assertEqual(self.old[-1],req)
 
