@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import types
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 manifest_raw = (ROOT / "manifest.json").read_bytes()
@@ -115,7 +116,8 @@ async def check_install(old_raw,label):
 
 async def check_newyear():
     klass=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=="AskGeminiMod")
-    required={"_ny_catalog","_ny_card","newyear","_ny_snow_frame","snow","santa"}
+    required={"_ny_catalog","_ny_card","newyear"}
+    assert not any(isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in {"snow","santa","_ny_snow_frame","nytime","nyfire"} for n in klass.body)
     methods=[n for n in klass.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in required]
     assert len(methods)==len(required)
     for m in methods:
@@ -152,27 +154,136 @@ async def check_newyear():
         assert len(again.answers)==1 and "NY27-0000003039" in again.answers[0]
     m=env["AskGeminiMod"]();m._db=DB()
     incoming=Msg(out=False)
-    await m.newyear(incoming);await m.snow(incoming);await m.santa(incoming)
+    await m.newyear(incoming)
     assert incoming.answers==[] and not m._db.data
     bad=Msg("reset"); await m.newyear(bad)
     assert bad.answers and not m._db.data
-    zone=datetime.timezone(datetime.timedelta(hours=3))
-    m._local_now=lambda: datetime.datetime(2026,12,31,23,59,50,tzinfo=zone)
-    snow=Msg()
-    with patch.object(asyncio,"sleep",no_sleep):
-        await m.snow(snow)
-    assert len(snow.answers)==3 and "00:00:10" in snow.answers[-1]
-    m._local_now=lambda: datetime.datetime(2027,1,1,0,0,0,tzinfo=zone)
-    assert "С Новым 2027 годом" in m._ny_snow_frame(0)
-    async def sender(): return types.SimpleNamespace(first_name="<Костя>")
-    santa=Msg(reply=types.SimpleNamespace(get_sender=sender))
-    await m.santa(santa)
-    assert "&lt;Костя&gt;" in santa.answers[-1] and "Праздничное поздравление от GDO" in santa.answers[-1]
-    print("New Year free gift persistence, rarity boundaries, animation, countdown, greetings and out-only guard: OK")
+    print("New Year free gift persistence, rarity boundaries, animation, out-only guard; expired commands removed: OK")
+
+
+async def check_gift_checkout():
+    klass=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=="AskGeminiMod")
+    names={"_gdgift_owner","_gdgift_catalog","_gift_name","_gdgift_label","_gdgift_list","gdgift","_gdgift_confirm","_send_gift"}
+    methods=[n for n in klass.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
+    assert len(methods)==len(names)
+    assert raw.count(b"SendStarsFormRequest")==1
+    assert b"messages\\.GetBotCallbackAnswer" in raw and b"payments\\.(?!Get)" in raw
+    for m in methods:
+        m.decorator_list=[d for d in m.decorator_list if isinstance(d,ast.Name) and d.id=="staticmethod"]
+    def request(name):
+        return type(name,(),{"__init__":lambda self,**kw:self.__dict__.update(kw)})
+    def ns(**kw): return types.SimpleNamespace(**kw)
+    gift=request("StarGift")
+    user=request("User")
+    peer=request("InputPeerUser")
+    invoice=request("InputInvoiceStarGift")
+    text_entities=request("TextWithEntities")
+    emoji=request("MessageEntityCustomEmoji")
+    catalog=request("GetStarGiftsRequest")
+    get_form=request("GetPaymentFormRequest")
+    send=request("SendStarsFormRequest")
+    config=request("GetAppConfigRequest")
+    other=request("MessageEntityBold")
+    class MockUtils:
+        @staticmethod
+        def get_args_raw(m): return m.args
+        @staticmethod
+        async def answer(m,text): m.answers.append(text); return m
+    env=dict(globals(),utils=MockUtils,
+             tl_fn=ns(payments=ns(GetStarGiftsRequest=catalog,GetPaymentFormRequest=get_form,SendStarsFormRequest=send),
+                      help=ns(GetAppConfigRequest=config)),
+             tl_types=ns(User=user,InputPeerUser=peer,InputInvoiceStarGift=invoice,TextWithEntities=text_entities,MessageEntityCustomEmoji=emoji))
+    cls=ast.ClassDef(name="AskGeminiMod",bases=[],keywords=[],body=methods,decorator_list=[],type_params=[])
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[cls],type_ignores=[])),"gift checkout","exec"),env)
+    class Fake:
+        def __init__(self):
+            self.owner=777; self.form_price=50; self.blocked=False; self.sent=[]; self.forms=[]
+            self.gifts=[gift(id=5884084605446784134,stars=50,sold_out=False,limited=False),
+                        gift(id=222,stars=50,sold_out=False,title="Cake"),
+                        gift(id=333,stars=15,sold_out=False,title="Bear"),
+                        gift(id=444,stars=50,sold_out=True),gift(id=555,stars=50,auction=True),
+                        gift(id=666,stars=50,limited=True)]
+            self.result=True
+        async def get_me(self): return ns(id=self.owner,bot=False)
+        async def get_entity(self,tag):
+            assert tag=="@receiver"
+            return user(id=888,bot=False,deleted=False,username="receiver")
+        async def get_input_entity(self,u): return peer(user_id=u.id)
+        async def __call__(self,r,**kw):
+            if isinstance(r,config):
+                return ns(config=ns(value=[ns(key="stargifts_blocked",value=ns(value=self.blocked))]))
+            if isinstance(r,catalog): return ns(gifts=self.gifts)
+            if isinstance(r,get_form):
+                self.forms.append(r.invoice)
+                assert r.invoice.peer.user_id==888
+                return type("PaymentFormStarGift",(),{"form_id":42,"invoice":ns(currency="XTR",prices=[ns(amount=self.form_price)])})()
+            assert isinstance(r,send) and kw=={"flood_sleep_threshold":0}
+            self.sent.append(r)
+            if not self.result:
+                raise RuntimeError("network uncertain")
+            return type("PaymentResult",(),{})()
+    m=env["AskGeminiMod"]();m._client=Fake();m.config={"gift_max_stars":100,"act_confirm":"none"}
+    m._label=lambda u:"Receiver"
+    forms=[]
+    async def form(msg,text,rows):forms.append((text,rows));return True
+    m._form=form
+    class Msg:
+        def __init__(self,args,chat=777,sender=777,out=True,reply=None):
+            self.args=args;self.chat_id=chat;self.sender_id=sender;self.out=out
+            self.is_private=chat>0;self.answers=[];self.is_reply=reply is not None;self.reply=reply
+        async def get_reply_message(self):return self.reply
+    class Call:
+        def __init__(self,actor=777):self.from_user=ns(id=actor);self.edits=[]
+        async def edit(self,text,**kw):self.edits.append(text)
+    await m.gdgift(Msg("list",chat=-20));await m.gdgift(Msg("list",out=False))
+    assert not forms and not m._client.forms and not m._client.sent
+    cat=Msg("list 50");await m.gdgift(cat)
+    assert "5884084605446784134" in cat.answers[-1] and "222" in cat.answers[-1]
+    assert "Новогодний мишка" in cat.answers[-1] and "444" not in cat.answers[-1]
+    assert "555" not in cat.answers[-1] and "666" not in cat.answers[-1] and "333" not in cat.answers[-1]
+    choices=Msg("@receiver 50");await m.gdgift(choices)
+    assert "5884084605446784134" in choices.answers[-1] and not m._client.forms
+    bad=Msg("@receiver 15 5884084605446784134");await m.gdgift(bad);assert not m._client.forms
+    try: await m._send_gift({"stars":50},{});raise AssertionError("legacy route")
+    except RuntimeError as ex:assert ".gdgift" in str(ex)
+    premium=emoji(offset=3,length=2,document_id=1234)
+    reply=ns(out=True,chat_id=777,sender_id=777,raw_text="Hi ⭐️ <3",entities=[premium,other(offset=0,length=2)])
+    msg=Msg("@receiver 50 5884084605446784134",reply=reply)
+    await m.gdgift(msg)
+    text,buttons=forms[-1]
+    assert "5884084605446784134" in text and "888" in text and "50 ⭐" in text and "&lt;3" in text
+    token=buttons[0][0]["args"][0]
+    inv=m._client.forms[-1]
+    assert inv.gift_id==5884084605446784134 and inv.message.text==reply.raw_text and inv.message.entities==[premium]
+    assert not m._client.sent
+    await m._gdgift_confirm(Call(888),token);assert not m._client.sent
+    call=Call()
+    await m._gdgift_confirm(call,token);await m._gdgift_confirm(call,token)
+    assert len(m._client.sent)==1 and m._client.sent[0].invoice is inv
+    await m.gdgift(msg); token=m._gdgift_pending[1]
+    await m._gdgift_confirm(call,token,False);assert len(m._client.sent)==1
+    await m.gdgift(msg); row=m._gdgift_pending
+    m._gdgift_pending=(row[0], row[1],0,row[3],row[4])
+    await m._gdgift_confirm(call,row[1]);assert len(m._client.sent)==1
+    await m.gdgift(msg);m._client.blocked=True
+    await m._gdgift_confirm(call,m._gdgift_pending[1]);assert len(m._client.sent)==1
+    await m.gdgift(msg);assert m._gdgift_pending is None
+    m._client.blocked=False;m._client.form_price=51
+    await m.gdgift(msg);assert m._gdgift_pending is None
+    m._client.form_price=50
+    reply.sender_id=888;await m.gdgift(msg);assert m._gdgift_pending is None
+    reply.sender_id=777;reply.raw_text="x"*129;await m.gdgift(msg);assert m._gdgift_pending is None
+    reply.raw_text="safe";await m.gdgift(msg); token=m._gdgift_pending[1]
+    await m.gdgift(Msg("list"));await m._gdgift_confirm(call,token);assert len(m._client.sent)==1
+    await m.gdgift(msg); token=m._gdgift_pending[1];m._client.result=False
+    await m._gdgift_confirm(call,token);await m._gdgift_confirm(call,token)
+    assert len(m._client.sent)==2 and "не подтверждена" in call.edits[-1]
+    print("Gift catalog, explicit exact ID and price, preserved premium entities, owner-only confirmation, cancellation, expiry, blocked and uncertain payment, one attempt: OK")
 
 async def main():
     await check_newyear()
-    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10"):
+    await check_gift_checkout()
+    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10","1.0.11"):
         old_file=ROOT / f"AskGemini-{old_ver}.py"
         if old_ver != version:
             await check_install(old_file.read_bytes(),old_file.name)
