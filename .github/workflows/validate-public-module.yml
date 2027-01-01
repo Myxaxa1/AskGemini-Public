@@ -6,6 +6,7 @@ on:
       - "AskGemini*.py"
       - "manifest.json"
       - "tests/test_public_update.py"
+      - "tests/test_public_features.py"
       - ".github/workflows/validate-public-module.yml"
   workflow_dispatch:
 permissions:
