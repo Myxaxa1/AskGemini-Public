@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 TG_LIMIT = 4000
-PUBLIC_VERSION = "1.0.11"
+PUBLIC_VERSION = "1.0.12"
 # Заполняются только после проверки выделенного публичного бота. Не токены.
 ANALYTICS_RECEIVER_USERNAME = "geminilog_bot"
 ANALYTICS_RECEIVER_ID = 9020401225
@@ -236,7 +236,7 @@ API_BLOCKED = re.compile(
     r"ConfirmPasswordEmail|ResendPasswordEmail|CancelPasswordEmail|RecoverPassword|ChangePhone|SendChangePhoneCode|"
     r"SetAccountTTL|DeleteSecureValue|SaveSecureValue|InitTakeoutSession|FinishTakeoutSession|"
     r"ChangeAuthorizationSettings|ConfirmPhone|SendConfirmPhoneCode|SendVerifyPhoneCode|SendVerifyEmailCode)"
-    r"|payments\.(?!Get))"
+    r"|messages\.GetBotCallbackAnswer|payments\.(?!Get))"
 )
 MEDIA_SCAN_MAX = 60  # сколько фото максимум просматривать глазами Gemini
 MEDIA_CHUNK = 10  # по сколько фото показывать за один запрос
@@ -356,9 +356,7 @@ ACT_SYSTEM = (
     '{"actions": [ ... ], "say": "..."}. Доступные действия (поле "action"):\n'
     "- send_message: to, text, reply (true — ответом на сообщение, на которое пользователь ответил), "
     "in_minutes (отложить отправку, необязательно). to может быть списком (до 5 получателей)\n"
-    "- send_gift: to, emoji (🧸 мишка, 💝 сердце, 🌹 роза, 🎁 подарок, 🎂 торт, 💐 букет, 🚀 ракета, "
-    "🍾 шампанское, 🏆 кубок, 💍 кольцо, 💎 алмаз), stars (цена в звёздах, если названа), "
-    "text (подпись, необязательно), anonymous (true/false)\n"
+    "Платные подарки не входят в действия модели: при запросе отправки предложи отдельную команду .gdgift в Избранном.\n"
     "- delete_messages: chat, count (сколько последних СВОИХ сообщений удалить), contains (только с этим текстом, необязательно)\n"
     "- edit_last_message: chat, text (изменить своё последнее сообщение)\n"
     "- forward_reply: to (переслать сообщение, на которое пользователь ответил)\n"
@@ -418,7 +416,7 @@ ACT_SYSTEM = (
     "как увидишь результат. Когда всё выполнено или нужно просто ответить (например, пересказать полученные данные) — "
     "actions пустой, ответ в say. Не говори, что не умеешь: сначала поищи метод через api_find. "
     "Если в «Уже сделано» есть ОШИБКА — исправь вызов и повтори.\n"
-    "Эмодзи (react_reply, set_emoji_status, send_gift, send_sticker, тексты сообщений) пиши обычными Unicode-символами — модуль сам "
+    "Эмодзи (react_reply, set_emoji_status, send_sticker, тексты сообщений) пиши обычными Unicode-символами — модуль сам "
     "подставит премиум-версию из наборов пользователя, если она есть. В react_reply и set_emoji_status добавляй emoji_alt — "
     "2–3 запасных эмодзи по убыванию близости (на случай, если точного нет или чат не принимает такую реакцию). "
     "Если просят подходящую или любую реакцию/эмодзи — выбери по смыслу сообщения, на которое ответили.\n"
@@ -786,7 +784,7 @@ class AskGeminiMod(loader.Module):
             loader.ConfigValue(
                 "act_confirm",
                 "paid",
-                "Подтверждение для .geminido: paid — только платное (подарки за звёзды) и массовое удаление, all — всегда, none — никогда",
+                "Подтверждение для .geminido: paid — отдельные рискованные действия и массовое удаление, all — всегда, none — никогда",
                 validator=loader.validators.Choice(["paid", "all", "none"]),
             ),
             loader.ConfigValue(
@@ -816,7 +814,7 @@ class AskGeminiMod(loader.Module):
             loader.ConfigValue(
                 "gift_max_stars",
                 100,
-                "Больше стольких звёзд за один подарок .geminido не потратит (защита от ошибки в просьбе)",
+                "Максимальная стоимость одной подтверждаемой покупки .gdgift",
                 validator=loader.validators.Integer(minimum=1, maximum=100000),
             ),
             loader.ConfigValue(
@@ -942,6 +940,8 @@ class AskGeminiMod(loader.Module):
         getattr(self, "_bg_tasks", set()).clear()
         self._analytics_daily_task = None
         self._analytics_daily_pending = None
+        self._gdgift_pending = None
+        self._gdgift_generation = None
 
     def _migrate_engines(self):
         """Раньше по умолчанию были только duckduckgo и bing — в сохранённых настройках могло остаться это значение."""
@@ -3834,10 +3834,7 @@ class AskGeminiMod(loader.Module):
             when = f" через {a['in_minutes']} мин" if a.get("in_minutes") else ""
             return f"✉️ Написать → <b>{e(str(to))}</b>{when}: {t}"
         if k == "send_gift":
-            return (
-                f"🎁 Подарок {e(str(a.get('emoji') or ''))} за <b>{e(str(a.get('stars') or '?'))}⭐</b> → "
-                f"<b>{e(str(to))}</b>" + (f": {t}" if a.get("text") else "")
-            )
+            return "🎁 Недоступно модели: для подарка открой .gdgift в Избранном."
         if k == "delete_messages":
             return f"🗑 Удалить свои последние <b>{e(str(a.get('count') or 1))}</b> сообщ. в <b>{e(str(to))}</b>"
         if k == "edit_last_message":
@@ -3950,62 +3947,167 @@ class AskGeminiMod(loader.Module):
         return found
 
     async def _send_gift(self, a, ctx):
-        pay = getattr(tl_fn, "payments", None)
-        if not pay or not hasattr(pay, "GetStarGiftsRequest") or not hasattr(tl_types, "InputInvoiceStarGift"):
-            raise RuntimeError("эта версия Telethon не умеет дарить подарки — обнови Hikka")
-        ent = await self._target(a.get("to"), ctx)
-        if ent == "me":
-            ent = await self._client.get_me()
-        emoji = str(a.get("emoji") or "").replace("\ufe0f", "")
-        stars = int(a.get("stars") or 0)
-        res = await self._client(pay.GetStarGiftsRequest(hash=0))
-        gifts = [g for g in (getattr(res, "gifts", None) or []) if not getattr(g, "sold_out", False)]
+        # Старый модельный маршрут не может расходовать Stars, даже при act_confirm=none.
+        raise RuntimeError("Подарки отправляются только вручную через .gdgift в Избранном.")
 
-        def alt(g):
-            for at in getattr(getattr(g, "sticker", None), "attributes", None) or []:
-                if hasattr(at, "alt"):
-                    return (at.alt or "").replace("\ufe0f", "")
-            return ""
+    async def _gdgift_owner(self, message):
+        if not (getattr(message, "out", False) and getattr(message, "is_private", False)):
+            return None
+        me = await self._client.get_me()
+        owner = getattr(me, "id", None)
+        if type(owner) is int and owner > 0 and not getattr(me, "bot", False) and getattr(message, "sender_id", None) == getattr(message, "chat_id", None) == owner:
+            return owner
+        return None
 
-        cand = [g for g in gifts if (not emoji or alt(g) == emoji) and (not stars or g.stars == stars)]
-        if not cand or (not emoji and not stars):
-            have = ", ".join(f"{alt(g)} {g.stars}⭐" for g in gifts[:15])
-            raise RuntimeError(f"не нашёл такой подарок. Сейчас доступны: {have or 'список пуст'}")
-        g = min(cand, key=lambda x: x.stars)
-        if g.stars > int(self.config["gift_max_stars"]):
-            raise RuntimeError(f"подарок стоит {g.stars}⭐ — больше лимита gift_max_stars ({self.config['gift_max_stars']})")
+    async def _gdgift_catalog(self):
+        pay = tl_fn.payments
+        cfg = await self._client(tl_fn.help.GetAppConfigRequest(hash=0))
+        if any(x.key == "stargifts_blocked" and getattr(x.value, "value", None) is True for x in cfg.config.value):
+            raise RuntimeError("Telegram запретил отправку подарков.")
+        result = await self._client(pay.GetStarGiftsRequest(hash=0))
+        return sorted(
+            (g for g in result.gifts if type(g).__name__ == "StarGift" and type(getattr(g, "id", None)) is int
+             and g.id > 0 and type(getattr(g, "stars", None)) is int and g.stars > 0
+             and not getattr(g, "sold_out", False) and not getattr(g, "auction", False)
+             and not getattr(g, "limited", False)),
+            key=lambda g: (g.stars, g.id))
+
+    def _gdgift_label(self, gift):
+        # Telegram может вернуть одинаковый alt для двух разных оформлений.
+        if gift.id == 5884084605446784134:
+            return "🧸 Новогодний мишка с мешком"
+        return self._gift_name(gift)
+
+    def _gdgift_list(self, gifts, price=None, page=1, recipient=""):
+        entries = [g for g in gifts if price is None or g.stars == price]
+        pages = max(1, (len(entries) + 14) // 15)
+        if not 1 <= page <= pages:
+            return f"Страница вне диапазона: 1–{pages}."
+        rows = [f"🎁 <b>Обычные подарки Telegram</b> · {page}/{pages}"]
+        rows.extend(f"• {_html.escape(self._gdgift_label(g))} — <b>{g.stars} ⭐</b> · <code>{g.id}</code>" for g in entries[(page-1)*15:page*15])
+        if not entries:
+            rows.append("Ничего не найдено.")
+        if recipient:
+            rows.append(f"\nВыбери ID: <code>.gdgift {_html.escape(recipient)} {price} ID</code> (ответь на исходное поздравление).")
+        else:
+            rows.append("\nОтправка: <code>.gdgift @username цена ID</code>; если есть текст, ответь этой командой на него.")
+        if pages > 1:
+            rows.append(f"Страницы: <code>.gdgift list {'all' if price is None else price} НОМЕР</code>")
+        rows.append("Только обычные подарки; доступность для получателя проверяется при оформлении. Список сам ничего не покупает.")
+        return "\n".join(rows)
+
+    @loader.command()
+    async def gdgift(self, message):
+        """Избранное: list [цена|all] [страница] или @username цена ID; подтверждение отдельной покупки."""
+        import secrets
         try:
-            st = await self._client(pay.GetStarsStatusRequest(peer=tl_types.InputPeerSelf()))
-            bal = getattr(getattr(st, "balance", None), "amount", getattr(st, "balance", None))
-            if isinstance(bal, int) and bal < g.stars:
-                raise RuntimeError(f"не хватает звёзд: нужно {g.stars}, на балансе {bal}")
-        except RuntimeError:
-            raise
+            owner = await self._gdgift_owner(message)
         except Exception:
-            pass
-        peer = await self._client.get_input_entity(ent)
-        text = str(a.get("text") or "")[:255]
-        base = {"gift_id": g.id, "hide_name": bool(a.get("anonymous"))}
-        if text:
-            base["message"] = tl_types.TextWithEntities(text=text, entities=[])
-        invoice = None
-        for variant in ({"peer": peer}, {"user_id": peer}):
-            for drop in (False, True):
-                kw = dict(base, **variant)
-                if drop:
-                    kw.pop("message", None)
-                try:
-                    invoice = tl_types.InputInvoiceStarGift(**kw)
-                    break
-                except TypeError:
-                    continue
-            if invoice:
-                break
-        if invoice is None:
-            raise RuntimeError("не удалось собрать счёт на подарок (версия Telethon слишком старая)")
-        form = await self._client(pay.GetPaymentFormRequest(invoice=invoice))
-        await self._client(pay.SendStarsFormRequest(form_id=form.form_id, invoice=invoice))
-        return f"🎁 Подарок {alt(g)} ({g.stars}⭐) отправлен → <b>{utils.escape_html(self._label(ent))}</b>"
+            return
+        if not owner:
+            return
+        args = utils.get_args_raw(message).split()
+        # Новый запрос отменяет старую неподтверждённую покупку. Только один ожидающий счёт.
+        self._gdgift_pending = None
+        token = secrets.token_hex(16)
+        self._gdgift_generation = token
+        if not args:
+            return await utils.answer(message, "🎁 <code>.gdgift list</code> — весь каталог ID; <code>.gdgift list 50</code> — за 50 ⭐; <code>.gdgift @username 50 ID</code> — выбрать подарок. Можно ответом на своё поздравление в Избранном. Списание только после кнопки.")
+        integer = lambda a: a.isascii() and a.isdigit() and len(a) <= 20
+        listing = args[0].lower() in ("list", "список")
+        if listing:
+            if len(args) > 3 or (len(args) > 1 and args[1].lower() != "all" and not integer(args[1])) or (len(args) == 3 and not integer(args[2])):
+                return await utils.answer(message, "<code>.gdgift list [цена|all] [страница]</code>")
+            price = None if len(args) == 1 or args[1].lower() == "all" else int(args[1])
+            page = int(args[2]) if len(args) == 3 else 1
+            try:
+                return await utils.answer(message, self._gdgift_list(await self._gdgift_catalog(), price, page))
+            except Exception:
+                return await utils.answer(message, "Не удалось получить каталог Telegram. Ничего не списано.")
+        if len(args) not in (2, 3) or not re.fullmatch(r"@[A-Za-z0-9_]{3,32}", args[0]) or not all(integer(a) for a in args[1:]):
+            return await utils.answer(message, "<code>.gdgift @username 50 ID</code> · <code>.gdgift list 50</code>")
+        price = int(args[1])
+        if not 1 <= price <= min(100000, int(self.config["gift_max_stars"])):
+            return await utils.answer(message, "Цена превышает лимит gift_max_stars.")
+        c = self._client
+        try:
+            gifts = await self._gdgift_catalog()
+            if len(args) == 2:
+                return await utils.answer(message, self._gdgift_list(gifts, price, recipient=args[0]))
+            matches = [g for g in gifts if g.stars == price and g.id == int(args[2])]
+            if len(matches) != 1:
+                return await utils.answer(message, "Нет такого доступного подарка по этой цене. Ничего не списано.")
+            g = matches[0]
+            u = await c.get_entity(args[0])
+            if not isinstance(u, tl_types.User) or u.bot or u.deleted or u.id == owner:
+                raise ValueError()
+            usernames = {str(getattr(u, "username", None) or "").lower()}
+            usernames.update(str(x.username).lower() for x in getattr(u, "usernames", None) or [] if getattr(x, "active", False))
+            if args[0][1:].lower() not in usernames:
+                raise ValueError()
+            peer = await c.get_input_entity(u)
+            if not isinstance(peer, tl_types.InputPeerUser) or peer.user_id != u.id:
+                raise ValueError()
+            kw, note = {}, "\nТекст: (без подписи)"
+            if getattr(message, "is_reply", False):
+                r = await message.get_reply_message()
+                if not r or not r.out or r.chat_id != owner or r.sender_id != owner or not r.raw_text or len(r.raw_text.encode("utf-16-le")) > 256:
+                    return await utils.answer(message, "Подпись должна быть твоим сообщением в Избранном (до 128 единиц UTF-16). Ничего не списано.")
+                entities = [e for e in r.entities or [] if isinstance(e, tl_types.MessageEntityCustomEmoji)]
+                kw["message"] = tl_types.TextWithEntities(text=r.raw_text, entities=entities)
+                note = "\nТекст: " + _html.escape(r.raw_text) + (f"\nPremium-эмодзи: {len(entities)} (из исходного текста)" if entities else "")
+            invoice = tl_types.InputInvoiceStarGift(peer=peer, gift_id=g.id, **kw)
+            form = await c(tl_fn.payments.GetPaymentFormRequest(invoice=invoice))
+            if (type(form).__name__ != "PaymentFormStarGift" or form.invoice.currency != "XTR"
+                    or not form.invoice.prices or any(type(x.amount) is not int or x.amount < 0 for x in form.invoice.prices)
+                    or sum(x.amount for x in form.invoice.prices) != price or type(form.form_id) is not int or not form.form_id):
+                raise ValueError()
+            if self._gdgift_generation != token:
+                return
+            self._gdgift_pending = (owner, token, time.monotonic()+120, form.form_id, invoice)
+            shown = await self._form(message, f"🎁 <b>{_html.escape(self._gdgift_label(g))}</b> · ID <code>{g.id}</code>\n"
+                                     f"Для {_html.escape(self._label(u))} ({_html.escape(args[0])}, ID {u.id})\n"
+                                     f"Списание: <b>{price} ⭐</b>{note}\nПодтверждение на 2 минуты.",
+                                     [[{"text": f"Отправить за {price} ⭐", "callback": self._gdgift_confirm, "args": (token,)},
+                                       {"text": "Отмена", "callback": self._gdgift_confirm, "args": (token, False)}]])
+            if not shown:
+                raise ValueError()
+        except Exception:
+            if self._gdgift_generation == token:
+                self._gdgift_pending = None
+            await utils.answer(message, "Не удалось подготовить точный счёт. Ничего не списано.")
+
+    async def _gdgift_confirm(self, call, token, approve=True):
+        row = getattr(self, "_gdgift_pending", None)
+        if not row or getattr(getattr(call, "from_user", None), "id", None) != row[0]:
+            return
+        if row[1] != token:
+            return await call.edit("⌛ Подтверждение устарело.", reply_markup=[])
+        # Погашение до первого await: один счёт, одно подтверждение, без повторных платежей.
+        self._gdgift_pending = None
+        if time.monotonic() > row[2]:
+            return await call.edit("⌛ Подтверждение устарело.", reply_markup=[])
+        if approve is not True:
+            return await call.edit("Отменено. Ничего не списано.", reply_markup=[])
+        try:
+            me = await self._client.get_me()
+            if getattr(me, "id", None) != row[0] or getattr(me, "bot", False):
+                return await call.edit("Аккаунт изменился. Ничего не списано.", reply_markup=[])
+            # Проверка свежих ограничений Telegram перед единственным платежом.
+            cfg = await self._client(tl_fn.help.GetAppConfigRequest(hash=0))
+            if any(x.key == "stargifts_blocked" and getattr(x.value, "value", None) is True for x in cfg.config.value):
+                return await call.edit("Telegram запретил подарки. Ничего не списано.", reply_markup=[])
+        except Exception:
+            return await call.edit("Не удалось проверить аккаунт и доступность. Ничего не списано.", reply_markup=[])
+        if time.monotonic() > row[2]:
+            return await call.edit("⌛ Подтверждение устарело.", reply_markup=[])
+        try:
+            result = await self._client(tl_fn.payments.SendStarsFormRequest(form_id=row[3], invoice=row[4]), flood_sleep_threshold=0)
+            ok = type(result).__name__ == "PaymentResult"
+        except Exception:
+            ok = False
+        await call.edit("✅ Оплата Telegram подтверждена." if ok else
+                        "Оплата не подтверждена. Проверь историю звёзд перед повтором.", reply_markup=[])
 
     async def _global_photos(self, limit=120):
         """Свежие фото из всех чатов: глобальный поиск Telegram, а если не вышло — по последним диалогам."""
@@ -10316,7 +10418,7 @@ class AskGeminiMod(loader.Module):
             "3️⃣ Спроси: <code>.gemini привет</code>"
             "</blockquote>\n"
             "🎄 <b>Новый год 2027</b>\n"
-            "<blockquote><code>.newyear</code> — бесплатная карточка-сюрприз · <code>.snow</code> — ёлка и отсчёт · <code>.santa</code> — поздравление (можно ответом)</blockquote>\n"
+            "<blockquote><code>.newyear</code> — бесплатная сувенирная карточка-сюрприз</blockquote>\n"
             "💬 <b>Спросить Gemini</b>\n"
             "<blockquote>"
             "┌ <code>.cl вопрос</code> — поиск информации и ответы Gemini (алиас: <code>.gemini</code>)\n"
@@ -10337,7 +10439,7 @@ class AskGeminiMod(loader.Module):
             "┌ <code>.gdo просьба</code> — действие на твоём Telegram-аккаунте (полная команда: <code>.geminido</code>); пиши обычными словами, можно несколько действий сразу\n"
             "├ 🌦 Вопросы о погоде и свежих событиях — GDO запрашивает внешние источники, а не угадывает данные\n"
             "├ ✉️ «напиши Васе, что опоздаю» · «напиши @user привет через 30 минут»\n"
-            "├ 🎁 «отправь @user мишку за 15 звёзд» (с подтверждением)\n"
+            "├ 🎁 <code>.gdgift list [цена]</code> — ID, цены; <code>.gdgift @user 50 ID</code> — подарок в Избранном, только после кнопки (reply добавит подпись)\n"
             "├ 🗑 «удали мои последние 5 сообщений» · ✏️ «исправь моё последнее сообщение на …»\n"
             "├ ↪️ ответом: «перешли Пете», «закрепи», «поставь 🔥»\n"
             "├ 🔕 «заглуши этот чат на 8 часов» · 👁 «прочитай чат Работа»\n"
@@ -10673,60 +10775,6 @@ class AskGeminiMod(loader.Module):
         except Exception:
             # При сбое edit не спамим. Повторный запуск покажет уже сохранённую карточку.
             logger.debug("New Year animation interrupted", exc_info=True)
-
-    def _ny_snow_frame(self, frame):
-        now = self._local_now()
-        target = datetime.datetime(2027, 1, 1, tzinfo=now.tzinfo)
-        seconds = max(0, int((target - now).total_seconds()))
-        days, rest = divmod(seconds, 86400)
-        hours, rest = divmod(rest, 3600)
-        minutes, sec = divmod(rest, 60)
-        if now >= target:
-            countdown = "🎆 <b>С Новым 2027 годом!</b>"
-        else:
-            countdown = f"До 2027: <b>{f'{days} д. ' if days else ''}{hours:02}:{minutes:02}:{sec:02}</b> · {now:%Z}"
-        trees = (
-            "❄️　　　❄️\n　　 ⭐\n　　🎄\n　 🎁　🎁",
-            "　　❄️\n　　 🌟\n　　🎄　❄️\n　🎁　🎁",
-            "❄️　　✨　❄️\n　　 ⭐\n　　🎄\n　 🎁　🎁",
-        )
-        return "🎄 <b>Новогодняя ёлка GDO</b>\n\n" + trees[frame % 3] + "\n\n" + countdown + "\n<i>Часы обновляются во время анимации; .snow — обновить.</i>"
-
-    @loader.command()
-    async def snow(self, message):
-        """— праздничная ёлка с короткой анимацией и обратным отсчётом до 2027"""
-        if not getattr(message, "out", False):
-            return
-        msg = await utils.answer(message, self._ny_snow_frame(0))
-        try:
-            for frame in (1, 2):
-                await asyncio.sleep(1.0)
-                await utils.answer(msg, self._ny_snow_frame(frame))
-        except Exception:
-            logger.debug("New Year tree animation interrupted", exc_info=True)
-
-    @loader.command()
-    async def santa(self, message):
-        """— отправить новогоднее поздравление в текущем чате; можно ответом на сообщение"""
-        if not getattr(message, "out", False):
-            return
-        reply = await message.get_reply_message()
-        name = ""
-        if reply is not None:
-            try:
-                sender = await reply.get_sender()
-                name = str(getattr(sender, "first_name", "") or "").strip()[:60]
-                name = re.sub(r"[\r\n\t]+", " ", name)
-            except Exception:
-                pass
-        greeting = ("🎅 <b>" + _html.escape(name) + ", с Новым годом!</b>") if name else "🎅 <b>С Новым 2027 годом!</b>"
-        wishes = (
-            "Пусть в новом году будет больше поводов радоваться, меньше поводов нервничать и побольше удачи!",
-            "Желаем здоровья, верных друзей, крутых идей и чтобы всё задуманное получилось!",
-            "Пусть 2027 принесёт тёплые встречи, яркие моменты и целый мешок хороших новостей!",
-            "Дед Мороз передаёт: пусть проблемы тают, как снег, а хороших событий становится только больше!",
-        )
-        await utils.answer(message, greeting + "\n\n<blockquote>" + random.choice(wishes) + "</blockquote>\n\n🎄 <i>Праздничное поздравление от GDO.</i>")
 
     # ---------- премиум-эмодзи ----------
 
