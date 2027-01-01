@@ -1,6 +1,6 @@
 {
-  "version": "1.0.12",
-  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.12.py",
-  "sha256": "264f44dccf19dd12ed8c3742b818ddd94970f0c8bab4f3db75e1484bcac50169",
-  "summary": "🎁 .gdgift list — ID обычных подарков и цена; .gdgift @username цена ID — отправка с отдельным подтверждением в Избранном, можно ответом на своё поздравление с Premium-эмодзи. Из новогоднего ивента остаётся .newyear."
+  "version": "1.0.13",
+  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.13.py",
+  "sha256": "5b3c84885f76c78f470c9a285c0e93237d89d8b591e9972481f0c81b82d20df6",
+  "summary": "🎨 FLUX: генерация и редактирование фото по желанию; .geminihelp flux — подключение. Общий контекст .gdo, .cl и .gemini, новая справка с кнопками."
 }
