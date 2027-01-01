@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 TG_LIMIT = 4000
-PUBLIC_VERSION = "1.0.13"
+PUBLIC_VERSION = "1.0.14"
 # Заполняются только после проверки выделенного публичного бота. Не токены.
 ANALYTICS_RECEIVER_USERNAME = "geminilog_bot"
 ANALYTICS_RECEIVER_ID = 9020401225
@@ -179,15 +179,9 @@ GEN_SYSTEM = {
         "(HTML, CSS и JavaScript внутри одного файла), начиная с <!DOCTYPE html>. "
         "Никаких пояснений и markdown-ограждений. Современный адаптивный дизайн, аккуратная "
         "типографика, рабочие интерактивные элементы. Внешние картинки не используй — только "
-        "inline SVG, CSS-градиенты и эмодзи; внешние скрипты и шрифты — только если без них "
+        "CSS-градиенты и эмодзи; внешние скрипты и шрифты — только если без них "
         "никак. Тексты пиши на языке запроса. Если дан исходный файл — внеси изменения и верни "
         "файл целиком."
-    ),
-    "svg": (
-        "Ты иллюстратор. Верни ТОЛЬКО код одного SVG-изображения (начиная с <svg), с атрибутами "
-        "xmlns и viewBox, без внешних ссылок и шрифтов, без пояснений и markdown-ограждений. "
-        "Рисуй аккуратно: продуманная композиция, градиенты, тени. Для текста используй "
-        "sans-serif. Если дан исходный файл — внеси изменения и верни файл целиком."
     ),
     "file": (
         "Ты создаёшь файлы по запросу. Первой строкой выведи ровно `FILENAME: имя.расширение` "
@@ -555,7 +549,7 @@ REPLY_TOKENS = {
 }
 REPLY_PRONOUNS = {"он", "она", "его", "ее", "ему", "ей", "него", "нее", "him", "her"}
 ACT_SYSTEM = ACT_SYSTEM + ACT_EXTRA + ACT_PROFILE + ACT_HINTS
-ACT_SYSTEM += "\n- create_image: prompt (подробное описание картинки), to (куда отправить, по умолчанию here). Создать изображение по описанию в SVG; если доступен cairosvg — отправить PNG, иначе SVG-файл. Не использовать для фото людей/документов без исходного изображения.\n"
+ACT_SYSTEM += "\nИзображения создаются только отдельным обработчиком FLUX. Для запросов на рисование и редактирование фото, попавших в планировщик, ответь текстом: используй .gdo flux описание в текущем чате; настройка .gdo flux статус. Не обещай создание или отправку изображения через общий план действий.\n"
 KNOWN_ACTIONS = set(re.findall(r"^- (\w+):", ACT_SYSTEM, re.M)) | {"api", "folder_remove_chats"}
 # первый ответ «не могу/не умею» — повод попробовать ещё раз, не сдаваясь
 REFUSAL_RE = re.compile(r"(?i)не\s+(?:могу|умею|получится|поддерживаю)|нет\s+(?:такой\s+)?возможност|не\s+знаю,\s+как")
@@ -641,7 +635,7 @@ class _Ambiguous(RuntimeError):
 
 @loader.tds
 class AskGeminiMod(loader.Module):
-    """Gemini в Telegram: вопросы, GDO, сайты, таблицы, SVG и FLUX (по желанию), файлы и озвучка. Справка: .geminihelp. Создатель: @bbnames"""
+    """Gemini в Telegram: вопросы, GDO, сайты, таблицы, изображения FLUX (по желанию), файлы и озвучка. Справка: .geminihelp. Создатель: @bbnames"""
 
     strings = {
         "name": "AskGemini",
@@ -890,7 +884,7 @@ class AskGeminiMod(loader.Module):
             loader.ConfigValue(
                 "file_tokens",
                 16000,
-                "Максимальная длина файла (сайт, таблица, код) в токенах: для .geminisite/.geminitable/.geminisvg/.geminifile",
+                "Максимальная длина файла (сайт, таблица, код) в токенах: для .geminisite/.geminitable/.geminifile",
                 validator=loader.validators.Integer(minimum=1000, maximum=65000),
             ),
             loader.ConfigValue(
@@ -2678,10 +2672,10 @@ class AskGeminiMod(loader.Module):
     # ---------- создание файлов, озвучка, музыка ----------
 
     TEXT_EXT = (
-        ".html", ".htm", ".svg", ".css", ".js", ".ts", ".json", ".csv", ".md",
+        ".html", ".htm", ".css", ".js", ".ts", ".json", ".csv", ".md",
         ".txt", ".py", ".xml", ".yaml", ".yml", ".sql", ".sh",
     )
-    TEXT_MIME = ("application/json", "application/xml", "application/javascript", "image/svg+xml")
+    TEXT_MIME = ("application/json", "application/xml", "application/javascript")
     MAX_SRC_BYTES = 300_000
 
     @staticmethod
@@ -2753,7 +2747,7 @@ class AskGeminiMod(loader.Module):
         return nxt
 
     async def _run_gen(self, message, kind, busy, usage, parse):
-        """Общий путь для site/svg/file/table: запрос к модели с автосменой.
+        """Общий путь для site/file/table: запрос к модели с автосменой.
         Если ответ не удалось разобрать (parse кинул ValueError) — берёт другую модель и повторяет.
         Возвращает (разобранный результат, смены, статус, opts, кратко) или None — уже ответили об ошибке."""
         if not self.config["api_key"]:
@@ -2880,18 +2874,6 @@ class AskGeminiMod(loader.Module):
         return code
 
     @staticmethod
-    def _parse_svg(answer):
-        code = AskGeminiMod._strip_fence(answer)
-        low = code.lower()
-        i, j = low.find("<svg"), low.rfind("</svg>")
-        if i < 0:
-            raise ValueError("в ответе нет SVG")
-        svg = code[i:j + 6] if j >= 0 else code[i:] + "\n</svg>"
-        if "xmlns=" not in svg[: svg.find(">") + 1]:
-            svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
-        return svg
-
-    @staticmethod
     def _parse_file(answer):
         m = re.search(r"(?im)^[ \t`*#>]*FILENAME:\s*`?([^\n`]+?)`?[ \t*]*$", answer)
         if m:
@@ -2922,43 +2904,6 @@ class AskGeminiMod(loader.Module):
             cap += "⚠️ <i>Код обрезан по длине — увеличь file_tokens в .cfg AskGemini</i>\n"
         cap += self._foot(switches)
         await self._send_result(message, status, self._bio(code, "site.html"), cap)
-
-    @loader.command()
-    async def geminisvg(self, message):
-        """описание — нарисовать картинку, логотип или иконку (SVG, а если есть cairosvg — ещё и PNG)"""
-        res = await self._run_gen(
-            message, "svg", "🖼 <b>Рисую…</b>",
-            "❓ Опиши картинку: <code>.geminisvg логотип в виде лисы в круге, оранжевый градиент</code>",
-            self._parse_svg,
-        )
-        if not res:
-            return
-        svg, switches, status, opts, brief = res
-        png = None
-        try:
-            import cairosvg  # необязательная зависимость
-
-            loop = asyncio.get_event_loop()
-            png = await loop.run_in_executor(
-                None, lambda: cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=1600)
-            )
-        except Exception:
-            png = None
-
-        cap = f"🖼 <b>Картинка готова</b>\n<i>{utils.escape_html(brief)}</i>\n"
-        if opts.get("finish") == "MAX_TOKENS":
-            cap += "⚠️ <i>Рисунок мог обрезаться — увеличь file_tokens</i>\n"
-        if not png:
-            cap += "ℹ️ <i>SVG открывается в браузере. Для PNG: .terminal pip install cairosvg</i>\n"
-        cap += self._foot(switches)
-        if png:
-            await self._send_result(message, status, self._bio(png, "image.png"), cap)
-            try:
-                await self._send_safe(message, self._bio(svg, "image.svg"), "", force_document=True)
-            except Exception:
-                logger.exception("AskGemini: не удалось отправить svg")
-        else:
-            await self._send_result(message, status, self._bio(svg, "image.svg"), cap, force_document=True)
 
     @loader.command()
     async def geminifile(self, message):
@@ -3867,8 +3812,6 @@ class AskGeminiMod(loader.Module):
         if isinstance(to, list):
             to = ", ".join(map(str, to))
         t = f"<i>{e(str(a.get('text') or '')[:120])}</i>"
-        if k == "create_image":
-            return f"🖼 Создать иллюстрацию → <b>{e(str(to))}</b>: <i>{e(str(a.get('prompt') or '')[:120])}</i>"
         if k == "send_message":
             when = f" через {a['in_minutes']} мин" if a.get("in_minutes") else ""
             return f"✉️ Написать → <b>{e(str(to))}</b>{when}: {t}"
@@ -6777,8 +6720,6 @@ class AskGeminiMod(loader.Module):
             if edit:
                 return True, edit.group(1).strip(), True, "description"
         else:
-            if re.search(r"(?i)\bsvg\b|векторн\w+\s+(?:картинк|иллюстрац|график)", q):
-                return None  # явно выбранный SVG — штатная команда
             edit = re.match(
                 r"(?is)^(?:подрисуй|подрисовать|дорисуй|дорисовать|"
                 r"(?:отредактируй|редактируй|измени|переделай|обработай|улучши)\s+(?:это\s+)?(?:фото|картинку|изображение|фотографию)|"
@@ -6789,7 +6730,7 @@ class AskGeminiMod(loader.Module):
         # Пользователь прямо указал использовать промпт из сообщения, на которое ответил.
         refer = r"(?:(?:по|согласно)\s+(?:(?:этому|данному|тому|моему)\s+)?(?:промп?ту|описанию|тексту|запросу|сообщению)(?:\s+выше)?|(?:из|на\s+основе)\s+(?:этого\s+)?(?:текста|описания|промп?та)|(?:этот\s+)?промп?т|по\s+нему)"
         prefix = r"(?:нарисуй|изобрази|draw|сгенерируй|генерируй|создай|сделай|создать|сгенерировать|выполни)"
-        noun = r"(?:картинку|изображение|арт|иллюстрацию|аватарку|фото|фотографию|постер|обои|рисунок|кадр|пейзаж)"
+        noun = r"(?:картинку|изображение|арт|иллюстрацию|аватарку|фото|фотографию|постер|обои|рисунок|кадр|пейзаж|логотип|иконку|портрет)"
         if re.fullmatch(r"(?is)(?:" + prefix + r"(?:\s+(?:мне\s+)?" + noun + r")?\s+)?" + refer + r"[.!]?", q):
             image_request = explicit or bool(re.match(r"(?i)^(?:нарисуй|изобрази|draw)\b", q)) or bool(re.search(r"(?i)\b" + noun + r"\b", q))
             return explicit, "", False, "text" if image_request else "ambiguous"
@@ -6894,7 +6835,7 @@ class AskGeminiMod(loader.Module):
             "<code>.gdo нарисуй по этому промпту</code> — ответом на выбранный текст.\n"
             "<code>.gdo нарисуй будто он стоит на пляже</code> или <code>.gdo подрисуй усы</code> — ответом на разрешённое фото; FLUX.2 Klein.\n"
             f"Описание до {self._flux_input_limit()} символов; Gemini сокращает под лимит FLUX. "
-            "Нет обязательных дополнительных ключей: без Cloudflare остальной модуль и SVG работают как прежде.\n\n"
+            "Для генерации и редактирования изображений подключи FLUX. Для остальных функций ключи не нужны.\n\n"
             "<b>Квоты и приватность</b>\n"
             "У Workers AI есть бесплатная квота; проверяй текущий тариф в Cloudflare, не подключай платный план без необходимости. "
             "<code>flux_daily_limit</code> — локальные попытки в сутки (30 по умолчанию), не гарантия бесплатного расхода. "
@@ -7124,6 +7065,9 @@ class AskGeminiMod(loader.Module):
             raise _FluxError("Cloudflare не ответил вовремя. Запрос мог быть учтён; автоповтора нет.") from None
 
     async def _flux_command(self, message, req):
+        if getattr(message, "out", False) and re.match(r"(?is)^(?:сгенерируй|генерируй|создай|сделай|создать|сгенерировать)\s+(?:мне\s+)?(?:короткое\s+)?(?:видео(?:ролик)?|анимацию|гифку|gif)(?:\s|$|[.!?:])", str(req or "").strip()):
+            await utils.answer(message, "🎬 Генерация видео пока не поддерживается. FLUX создаёт и редактирует изображения: <code>.gdo flux статус</code>.")
+            return True
         parsed = self._flux_intent(req)
         if parsed is None or not getattr(message, "out", False):
             return False
@@ -7132,8 +7076,6 @@ class AskGeminiMod(loader.Module):
             await utils.answer(message, self._flux_status())
             return True
         account, token = self._flux_credentials()
-        if not explicit and not (account and token):
-            return False  # не затрагиваем прежние действия и SVG-генерацию
         preselected = None
         if reply_mode == "ambiguous":
             try:
@@ -7221,30 +7163,6 @@ class AskGeminiMod(loader.Module):
             self._flux_busy = False
         return True
 
-    async def _gdo_create_image(self, a, ctx):
-        """Создаёт иллюстрацию через SVG-генерацию Gemini; не требует доступа к Imagen."""
-        prompt=str(a.get("prompt") or "").strip()
-        if not prompt: raise RuntimeError("опиши, какую картинку нарисовать")
-        if len(prompt)>1200: prompt=prompt[:1200]
-        question=("Создай оригинальную иллюстрацию по описанию. "
-                  "Только SVG 1024x1024, выразительная композиция, аккуратные цвета, без внешних ресурсов. "
-                  "Если нужен текст, используй короткую кириллическую надпись. Описание: "+prompt)
-        answer,_=await self._ask(ctx["chat_id"],question,None,None,{"system":GEN_SYSTEM["svg"],"max_tokens":1800,"no_history":True,"timeout":120})
-        svg=self._parse_svg(answer)
-        # Запрещаем активное содержимое и внешние ссылки в SVG.
-        low=svg.lower()
-        if any(x in low for x in ("<script", "javascript:", "<foreignobject", "http://", "https://", "xlink:href")):
-            raise RuntimeError("Gemini вернула SVG с внешним/активным содержимым; файл не отправлен")
-        dest=await self._target(a.get("to") or "here",ctx)
-        try:
-            import cairosvg
-            png=cairosvg.svg2png(bytestring=svg.encode("utf-8"),output_width=1200,output_height=1200)
-            await self._client.send_file(dest,self._bio(png,"generated_image.png"),caption="🖼 Иллюстрация создана Gemini")
-            return f"🖼 Картинка создана и отправлена → <b>{utils.escape_html(self._label(dest))}</b> (PNG)."
-        except ImportError:
-            await self._client.send_file(dest,self._bio(svg,"generated_image.svg"),caption="🖼 Иллюстрация создана Gemini (SVG)")
-            return f"🖼 SVG-картинка создана и отправлена → <b>{utils.escape_html(self._label(dest))}</b>. Для PNG установи cairosvg."
-
     async def _do_action(self, a, ctx):
         """Выполняет одно действие. Возвращает строку отчёта (HTML) или бросает RuntimeError с причиной."""
         c = self._client
@@ -7275,7 +7193,7 @@ class AskGeminiMod(loader.Module):
         if k in PROFILE_KINDS:
             return await self._do_profile_action(k, a, ctx)
         if k == "create_image":
-            return await self._gdo_create_image(a,ctx)
+            raise RuntimeError("Для изображений используй .gdo flux описание в нужном чате; подключение: .geminihelp flux.")
         if k == "create_table":
             raw = {
                 "title": a.get("title") or "Таблица",
@@ -11151,7 +11069,7 @@ class AskGeminiMod(loader.Module):
                 "🎨 <b>Создание файлов и контента</b>\n\n"
                 "<code>.geminisite описание</code> — HTML-страница, сайт или мини-игра.\n"
                 "<code>.geminitable описание</code> — Excel-таблица с формулами.\n"
-                "<code>.geminisvg описание</code> — SVG-иллюстрация или иконка (PNG, если доступно).\n"
+                "<code>.gdo flux описание</code> — изображение или иконка; нужно подключить FLUX.\n"
                 "<code>.geminifile описание</code> — скрипт, код, текст или JSON.\n"
                 "<code>.geminitts текст</code> — озвучка. Голос: <code>-Puck</code>, список: <code>voices</code>.\n"
                 "<code>.geminimusic описание</code> — оригинальная музыка; <code>-60</code> для длительности.\n\n"
@@ -11160,12 +11078,12 @@ class AskGeminiMod(loader.Module):
                 "<code>.gdo оформи это как статью</code>\n"
                 "<code>.gdo нарисуй космос и отправь сюда</code>\n"
                 "🎨 FLUX по желанию: <code>.geminihelp flux</code> — пошаговая настройка Cloudflare. "
-                "При настроенных ключах простая просьба нарисовать создаёт растровое изображение вместо SVG. "
+                "Генерация изображений доступна только с подключённым FLUX. "
                 "Ответом на текстовый промпт: <code>.gdo нарисуй по этому промпту</code>. "
                 "Ответом на разрешённое фото: <code>.gdo нарисуй будто он стоит на пляже</code> или "
                 "<code>.gdo подрисуй усы</code> — редактирование через FLUX.2 Klein. "
                 "Без ключей модуль работает как обычно.\n\n"
-                "Чтобы изменить готовый HTML, SVG, CSV или текст, ответь на файл соответствующей командой. "
+                "Чтобы изменить готовый HTML, CSV или текст, ответь на файл соответствующей командой. "
                 "<i>Доступность зависит от модели, тарифа и библиотек на хостинге.</i>" + back
             )
         if section == "flux":
