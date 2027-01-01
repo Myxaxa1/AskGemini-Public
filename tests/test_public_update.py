@@ -163,7 +163,7 @@ async def check_newyear():
 
 async def check_gift_checkout():
     klass=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=="AskGeminiMod")
-    names={"_gdgift_owner","_gdgift_catalog","_gift_name","_gdgift_label","_gdgift_list","gdgift","_gdgift_confirm","_send_gift"}
+    names={"_gdgift_owner","_gdgift_catalog","_gift_name","_gdgift_label","_gdgift_list","gdgift","_gdgift_confirm","_send_gift","_do_action","_needs_confirm"}
     methods=[n for n in klass.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
     assert len(methods)==len(names)
     assert raw.count(b"SendStarsFormRequest")==1
@@ -189,7 +189,8 @@ async def check_gift_checkout():
         def get_args_raw(m): return m.args
         @staticmethod
         async def answer(m,text): m.answers.append(text); return m
-    env=dict(globals(),utils=MockUtils,
+    MockUtils.escape_html = staticmethod(_html.escape)
+    env=dict(globals(),utils=MockUtils,PROFILE_KINDS=(),
              tl_fn=ns(payments=ns(GetStarGiftsRequest=catalog,GetPaymentFormRequest=get_form,SendStarsFormRequest=send),
                       help=ns(GetAppConfigRequest=config)),
              tl_types=ns(User=user,InputPeerUser=peer,InputInvoiceStarGift=invoice,TextWithEntities=text_entities,MessageEntityCustomEmoji=emoji))
@@ -244,7 +245,9 @@ async def check_gift_checkout():
     choices=Msg("@receiver 50");await m.gdgift(choices)
     assert "5884084605446784134" in choices.answers[-1] and not m._client.forms
     bad=Msg("@receiver 15 5884084605446784134");await m.gdgift(bad);assert not m._client.forms
-    try: await m._send_gift({"stars":50},{});raise AssertionError("legacy route")
+    legacy={"action":"send_gift","stars":50,"to":"@receiver"}
+    assert not m._needs_confirm(legacy)  # legacy setting cannot unblock payment
+    try: await m._do_action(legacy,{});raise AssertionError("legacy route")
     except RuntimeError as ex:assert ".gdgift" in str(ex)
     premium=emoji(offset=3,length=2,document_id=1234)
     reply=ns(out=True,chat_id=777,sender_id=777,raw_text="Hi ⭐️ <3",entities=[premium,other(offset=0,length=2)])
