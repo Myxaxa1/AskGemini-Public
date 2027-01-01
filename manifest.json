@@ -1,6 +1,6 @@
 {
-  "version": "1.0.13",
-  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.13.py",
-  "sha256": "5b3c84885f76c78f470c9a285c0e93237d89d8b591e9972481f0c81b82d20df6",
-  "summary": "🎨 FLUX: генерация и редактирование фото по желанию; .geminihelp flux — подключение. Общий контекст .gdo, .cl и .gemini, новая справка с кнопками."
+  "version": "1.0.14",
+  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.14.py",
+  "sha256": "a38d591f24760e49e461e5d3e3f9f3febc434659e50bee596408f321acce916b",
+  "summary": "🎨 Убрана старая генерация изображений. Создание и редактирование фото только через FLUX; подключение: .geminihelp flux. Остальные функции без изменений."
 }
