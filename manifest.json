@@ -1,6 +1,6 @@
 {
-  "version": "1.0.11",
-  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.11.py",
-  "sha256": "f92e076655fb21fe8df50b83a6c53bdf8691d6e2ae51443120b53a4a8ffe09f3",
-  "summary": "🎄 Новогодний ивент 2027: .newyear — бесплатный подарок и коллекционная карточка с редкостью, .snow — ёлка и отсчёт, .santa — поздравление. Без Gemini API и списаний Stars. С наступающим!"
+  "version": "1.0.12",
+  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.12.py",
+  "sha256": "264f44dccf19dd12ed8c3742b818ddd94970f0c8bab4f3db75e1484bcac50169",
+  "summary": "🎁 .gdgift list — ID обычных подарков и цена; .gdgift @username цена ID — отправка с отдельным подтверждением в Избранном, можно ответом на своё поздравление с Premium-эмодзи. Из новогоднего ивента остаётся .newyear."
 }
