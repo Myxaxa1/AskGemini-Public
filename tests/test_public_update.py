@@ -286,7 +286,7 @@ async def check_gift_checkout():
 async def main():
     await check_newyear()
     await check_gift_checkout()
-    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10","1.0.11","1.0.12"):
+    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10","1.0.11","1.0.12","1.0.13"):
         old_file=ROOT / f"AskGemini-{old_ver}.py"
         if old_ver != version:
             await check_install(old_file.read_bytes(),old_file.name)
