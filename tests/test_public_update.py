@@ -286,7 +286,7 @@ async def check_gift_checkout():
 async def main():
     await check_newyear()
     await check_gift_checkout()
-    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10","1.0.11"):
+    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10","1.0.11","1.0.12"):
         old_file=ROOT / f"AskGemini-{old_ver}.py"
         if old_ver != version:
             await check_install(old_file.read_bytes(),old_file.name)
@@ -298,3 +298,4 @@ async def main():
     assert not a.loads and "последняя версия" in a.answers[-1]
     print("first-download equality, manifest checksum, AST and compile: OK")
 asyncio.run(main())
+subprocess.check_call([sys.executable,str(ROOT / "tests" / "test_public_features.py")],cwd=ROOT)
