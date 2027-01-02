@@ -1,5 +1,6 @@
 """Offline test of the actual AskGemini public updater, with fake network and Hikka loader."""
 import ast
+import base64
 import datetime
 import random
 from unittest.mock import patch
@@ -16,14 +17,20 @@ import types
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-manifest_raw = (ROOT / "manifest.json").read_bytes()
+legacy_manifest_raw=(ROOT/"manifest.json").read_bytes()
+legacy_manifest=json.loads(legacy_manifest_raw)
+legacy_version=legacy_manifest["version"]
+legacy_raw=(ROOT/f"AskGemini-{legacy_version}.py").read_bytes()
+assert len(legacy_raw)<=2*1024*1024 and hashlib.sha256(legacy_raw).hexdigest()==legacy_manifest["sha256"]
+assert legacy_version=="1.0.15", "Keep legacy manifest pointing at bridge indefinitely"
+manifest_raw = (ROOT / "manifest-v2.json").read_bytes()
 manifest = json.loads(manifest_raw)
 version = manifest["version"]
 assert re.fullmatch(r"\d+\.\d+\.\d+", version)
 versioned = ROOT / f"AskGemini-{version}.py"
 raw = versioned.read_bytes()
 assert raw == (ROOT / "AskGemini.py").read_bytes(), "First installation file differs from the update file"
-assert hashlib.sha256(raw).hexdigest() == manifest["sha256"]
+assert hashlib.sha256(raw).hexdigest() == manifest["sha256"] and manifest["size"]==len(raw)<=20*1024*1024
 assert manifest["module_url"] == f"https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/{versioned.name}"
 assert all(marker not in raw for marker in (b"CHANNEL_OWNER_ID", b"async def geminievo", b"analytics_receiver_token", b"async def geminianalytics", b"Myxaxa1/AskGemini-Hikka", b"async def geminireply", b"async def autoreply_watcher"))
 tree = ast.parse(raw, filename=versioned.name)
@@ -48,7 +55,7 @@ def extract_updater(old_raw, label):
     old_tree=ast.parse(old_raw, filename=label)
     compile(old_tree,label,"exec")
     original_cls=next(n for n in old_tree.body if isinstance(n,ast.ClassDef) and n.name=="AskGeminiMod")
-    required={"_public_current_source","_public_validate_source","_public_load_source","geminiupdate","geminirollback"}
+    required={"_public_current_source","_public_validate_source","_public_load_source","_public_fetch","geminiupdate","geminirollback"}
     methods=[n for n in original_cls.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in required]
     assert len(methods)==len(required), label
     for m in methods:
@@ -59,7 +66,7 @@ def extract_updater(old_raw, label):
             for target in n.targets:
                 if isinstance(target,ast.Name) and target.id in {"PUBLIC_VERSION","PUBLIC_MANIFEST_URL"}:
                     public_constants[target.id]=ast.literal_eval(n.value)
-    assert public_constants["PUBLIC_MANIFEST_URL"]=="https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/manifest.json"
+    assert public_constants["PUBLIC_MANIFEST_URL"] in {"https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/manifest.json","https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/manifest-v2.json"}
     module=types.ModuleType(f"mock_updater_{id(old_raw)}")
     module.__loader__=types.SimpleNamespace(data=old_raw)
     sys.modules[module.__name__]=module
@@ -72,14 +79,20 @@ def extract_updater(old_raw, label):
     obj.lookup=lambda name: adapter if name=="loader" else None
     async def fetch(url, limit=2*1024*1024):
         adapter.requests.append(url)
-        if url==public_constants["PUBLIC_MANIFEST_URL"]: return manifest_raw
-        assert url==manifest["module_url"],url
-        return raw
+        legacy=public_constants["PUBLIC_MANIFEST_URL"].endswith("/manifest.json")
+        if url==public_constants["PUBLIC_MANIFEST_URL"]: return legacy_manifest_raw if legacy else manifest_raw
+        target,target_raw=(legacy_manifest,legacy_raw) if legacy else (manifest,raw)
+        assert url==target["module_url"],url
+        assert len(target_raw)<=limit
+        return target_raw
     obj._public_fetch=fetch
     return obj,adapter,public_constants
 
 async def check_install(old_raw,label):
     obj,a,c=extract_updater(old_raw,label)
+    legacy=c["PUBLIC_MANIFEST_URL"].endswith("/manifest.json")
+    target,target_raw,target_manifest_raw=(legacy_manifest,legacy_raw,legacy_manifest_raw) if legacy else (manifest,raw,manifest_raw)
+    version=target["version"]
     assert c["PUBLIC_VERSION"]!=version
     msg=types.SimpleNamespace(args="check")
     await obj.geminiupdate(msg)
@@ -88,8 +101,8 @@ async def check_install(old_raw,label):
     msg.args=""
     a.requests.clear()
     await obj.geminiupdate(msg)
-    assert a.requests==[c["PUBLIC_MANIFEST_URL"],manifest["module_url"]],a.requests
-    assert a.loads==[raw.decode("utf-8-sig")],a.answers
+    assert a.requests==[c["PUBLIC_MANIFEST_URL"],target["module_url"]],a.requests
+    assert a.loads==[target_raw.decode("utf-8-sig")],a.answers
     assert obj._db.get("AskGeminiPublicUpdater","backup_source")==old_raw.decode("utf-8-sig")
     assert obj._db.get("AskGeminiPublicUpdater","backup_version")==c["PUBLIC_VERSION"]
     assert obj._db.get("AskGeminiPublicUpdater","installed_version")==version
@@ -98,14 +111,14 @@ async def check_install(old_raw,label):
     # Checksum mismatch must not touch the live-module loader or backup.
     obj,a,c=extract_updater(old_raw,label+" corrupt")
     async def corrupt(url,limit=2*1024*1024):
-        if url==c["PUBLIC_MANIFEST_URL"]: return manifest_raw
-        return raw+b"\n# modified"
+        if url==c["PUBLIC_MANIFEST_URL"]: return target_manifest_raw
+        return target_raw[:-1]+b"!"
     obj._public_fetch=corrupt
     await obj.geminiupdate(msg)
     assert not a.loads and not obj._db.data and "SHA-256 не совпадает" in a.answers[-1],a.answers
     # Invalid source with a matching checksum is also rejected before loading or backup.
     invalid=b"class AskGeminiMod:\n  syntax = (\n"
-    bad=dict(manifest,sha256=hashlib.sha256(invalid).hexdigest())
+    bad=dict(target,sha256=hashlib.sha256(invalid).hexdigest(),size=len(invalid))
     async def bad_source(url,limit=2*1024*1024):
         return json.dumps(bad).encode() if url==c["PUBLIC_MANIFEST_URL"] else invalid
     obj._public_fetch=bad_source
@@ -283,10 +296,66 @@ async def check_gift_checkout():
     assert len(m._client.sent)==2 and "не подтверждена" in call.edits[-1]
     print("Gift catalog, explicit exact ID and price, preserved premium entities, owner-only confirmation, cancellation, expiry, blocked and uncertain payment, one attempt: OK")
 
+async def check_big_update():
+    bridge=(ROOT/"AskGemini-1.0.15.py").read_bytes()
+    obj,a,c=extract_updater(bridge,"bridge")
+    assert c["PUBLIC_MANIFEST_URL"].endswith("/manifest-v2.json")
+    large=b"class AskGeminiMod: pass\n#"+b"x"*(3*1024*1024)
+    simulated=dict(manifest,version="99.0.0",size=len(large),sha256=hashlib.sha256(large).hexdigest())
+    async def fetch(url,limit=20*1024*1024):
+        if url==c["PUBLIC_MANIFEST_URL"]:return json.dumps(simulated).encode()
+        assert limit>=len(large)
+        return large
+    obj._public_fetch=fetch
+    await obj.geminiupdate(types.SimpleNamespace(args=""))
+    assert a.loads==[large.decode()],a.answers
+    # Future big installed sources use compressed backup; rollback verifies content and bounds.
+    big_installed=bridge+b"\n#"+b"z"*(3*1024*1024)
+    obj,a,c=extract_updater(big_installed,"large installed source")
+    obj._public_fetch=fetch
+    await obj.geminiupdate(types.SimpleNamespace(args=""))
+    assert a.loads==[large.decode()],a.answers
+    packed=obj._db.get("AskGeminiPublicUpdater","backup_packed")
+    assert packed["size"]==len(big_installed) and len(packed["code"])<len(big_installed)
+    await obj.geminirollback(types.SimpleNamespace(args=""))
+    assert a.loads[-1]==big_installed.decode()
+    obj._db.set("AskGeminiPublicUpdater","backup_packed",dict(packed,sha256="0"*64))
+    before=len(a.loads);await obj.geminirollback(types.SimpleNamespace(args=""));assert len(a.loads)==before
+    # Use actual fetch implementation with simulated transient failure and chunked 3 MiB body.
+    module=sys.modules[obj.__class__.__module__]
+    class ClientError(Exception):pass
+    class Resp:
+        status=200;content_length=len(large)
+        @property
+        def content(self):return self
+        async def iter_chunked(self,n):
+            for i in range(0,len(large),n):yield large[i:i+n]
+        async def __aenter__(self):return self
+        async def __aexit__(self,*a):pass
+    calls=[]
+    class Session:
+        async def __aenter__(self):return self
+        async def __aexit__(self,*a):pass
+        def get(self,url,**kw):
+            calls.append(url)
+            if len(calls)==1:raise ClientError("network cut")
+            return Resp()
+    module.aiohttp=types.SimpleNamespace(ClientTimeout=lambda **kw:kw,ClientSession=lambda **kw:Session(),
+        ClientError=ClientError,ClientConnectionError=ClientError)
+    actual=type(obj)._public_fetch
+    async def no_wait(n):pass
+    with patch.object(asyncio,"sleep",no_wait):
+        got=await actual(obj,simulated["module_url"],len(large))
+    assert got==large and len(calls)==2
+    try:await actual(obj,simulated["module_url"],len(large)-1);raise AssertionError("size check")
+    except RuntimeError as err:assert "размер" in str(err) or "превышает" in str(err)
+    print("Bridge to >2 MiB, retry, large compressed backup, invalid checksum, bounded download and rollback: OK")
+
 async def main():
     await check_newyear()
     await check_gift_checkout()
-    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10","1.0.11","1.0.12","1.0.13"):
+    await check_big_update()
+    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10","1.0.11","1.0.12","1.0.13","1.0.14","1.0.15"):
         old_file=ROOT / f"AskGemini-{old_ver}.py"
         if old_ver != version:
             await check_install(old_file.read_bytes(),old_file.name)
