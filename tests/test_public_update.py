@@ -368,3 +368,6 @@ async def main():
     print("first-download equality, manifest checksum, AST and compile: OK")
 asyncio.run(main())
 subprocess.check_call([sys.executable,str(ROOT / "tests" / "test_public_features.py")],cwd=ROOT)
+
+subprocess.check_call([sys.executable,str(ROOT / "tests" / "test_public_new_tools.py")],cwd=ROOT)
+subprocess.check_call([sys.executable,str(ROOT / "tests" / "test_public_identity.py")],cwd=ROOT)
