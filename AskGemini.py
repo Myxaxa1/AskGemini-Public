@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 TG_LIMIT = 4000
-PUBLIC_VERSION = "1.0.17"
+PUBLIC_VERSION = "1.0.18"
 # Заполняются только после проверки выделенного публичного бота. Не токены.
 ANALYTICS_RECEIVER_USERNAME = "geminilog_bot"
 ANALYTICS_RECEIVER_ID = 9020401225
@@ -57,96 +57,12 @@ PUBLIC_MANIFEST_URL = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Publi
 MAX_MEDIA_BYTES = 15 * 1024 * 1024  # до этого размера файл отправляется прямо в запросе
 MAX_BIG_BYTES = 200 * 1024 * 1024  # больше — загружаем через Files API (до этого предела)
 # лимиты запросов в день из твоей таблицы AI Studio (меняются командой .geminilimit)
-DEFAULT_LIMITS = {"gemini-3.8-flash": 20, "gemini-3.5-flash-lite": 500}
-# модели, которые не нужны для обычных вопросов в чат
+# Catalog is fetched via models.list. These are capability-name heuristics, not a catalog.
 NON_CHAT = (
-    "image", "tts", "transcribe", "computer-use", "robotics",
-    "nano-banana", "omni", "customtools", "embedding", "aqa", "live",
+    "image", "tts", "transcribe", "computer-use", "robotics", "nano-banana",
+    "omni", "customtools", "embedding", "aqa", "live", "native-audio",
+    "decision", "deep-research", "lyria", "veo", "imagen",
 )
-# таблица лимитов из AI Studio (aistudio.google.com/rate-limit):
-# (название, категория, RPM, TPM, RPD); None = Unlimited, 0 = недоступно, "-" = не задано
-INF = None
-MODEL_LIMITS = [
-    ("Gemini 3.5 Flash Lite", "text", 15, 250_000, 500),
-    ("Gemini 3.8 Flash", "text", 5, 250_000, 20),
-    ("Gemini Helium", "text", 5, 250_000, 20),
-    ("Gemini 3.6 Flash", "text", 5, 250_000, 20),
-    ("Gemini 3.1 Flash Lite", "text", 15, 250_000, 500),
-    ("Gemini 3 Flash", "text", 5, 250_000, 20),
-    ("Gemini 2.5 Flash Lite", "text", 10, 250_000, 20),
-    ("Gemini 4 Hydrogen", "text", 5, 250_000, 20),
-    ("Gemini 4 Neon", "text", 0, 0, 0),
-    ("Gemini 4 Carbon", "text", 0, 0, 0),
-    ("Gemini 3.1 Pro", "text", 0, 0, 0),
-    ("Gemini 2 Flash", "text", 0, 0, 0),
-    ("Gemini 2 Flash Lite", "text", 0, 0, 0),
-    ("Gemini Live 1", "live", 5, 65_000, 20),
-    ("Gemini Live Duplex 1", "live", 5, 65_000, 5),
-    ("Gemini Transcribe 1", "live", 30, 100_000, 300),
-    ("Gemini 3.5 Transcribe", "live", 3, 10_000, 25),
-    ("Gemini Transcribe Live 1", "live", INF, 50_000, INF),
-    ("Gemini 4 Live", "live", INF, 65_000, INF),
-    ("Gemini 4 Live Translate", "live", INF, 20_000, INF),
-    ("Gemini 3.8 Live", "live", INF, 65_000, INF),
-    ("Gemini 3.8 Live Extended Thinking", "live", INF, 65_000, INF),
-    ("Gemini 3.5 Transcribe Live", "live", INF, 20_000, INF),
-    ("Gemini 3.5 Live Translate", "live", INF, 20_000, INF),
-    ("Gemini 3 Flash Live", "live", INF, 65_000, INF),
-    ("Gemini 2.5 Flash Native Audio Dialog", "live", INF, 1_000_000, INF),
-    ("Gemini Decision 2", "decision", 200, 50_000, 10_000),
-    ("Gemini Decision 1", "decision", 200, 50_000, 10_000),
-    ("Gemini 3.8 Flash Lite TTS", "multi", 3, 10_000, 10),
-    ("Gemini 3.8 Flash TTS", "multi", 3, 10_000, 10),
-    ("Gemini 3.1 Flash TTS", "multi", 3, 10_000, 10),
-    ("Gemini 2.5 Flash TTS", "multi", 3, 10_000, 10),
-    ("Lyria Realtime", "multi", 15, "-", 1_500),
-    ("Lyria 4", "multi", 0, 0, 0),
-    ("Lyria 3 Pro", "multi", 0, 0, 0),
-    ("Lyria 3 Clip", "multi", 0, 0, 0),
-    ("Genie 4", "multi", 0, 0, 0),
-    ("Gemini Nano Banana 3", "multi", 0, 0, 0),
-    ("Gemini Nano Banana 2.1", "multi", 0, 0, 0),
-    ("Gemini Omni 1.2 Flash", "multi", 0, 0, 0),
-    ("Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image)", "multi", 0, 0, 0),
-    ("Nano Banana Pro (Gemini 3 Pro Image)", "multi", 0, 0, 0),
-    ("Nano Banana 2 (Gemini 3.1 Flash Image)", "multi", 0, 0, 0),
-    ("Nano Banana (Gemini 2.5 Flash Preview Image)", "multi", 0, 0, 0),
-    ("Gemini 2.5 Pro TTS", "multi", 0, 0, 0),
-    ("Antigravity", "agents", 60, 100_000, 100),
-    ("Deep Research Pro Preview", "agents", 0, 0, 0),
-    ("Gemma 4 26B", "text", 30, 16_000, 14_400),
-    ("Gemma 4 31B", "text", 30, 16_000, 14_400),
-    ("Gemini Robotics ER 2 Preview", "other", 5, 250_000, 20),
-    ("Gemini Embedding 1", "other", 100, 30_000, 1_000),
-    ("Gemini Embedding 2", "other", 100, 30_000, 1_000),
-    ("Computer Use Preview", "other", 0, 0, 0),
-]
-CATEGORIES = {
-    "text": "💬 Текстовые модели",
-    "live": "🎙 Live API",
-    "decision": "🧭 Decisions API",
-    "multi": "🎨 Мультимодальные (звук, музыка, картинки)",
-    "agents": "🤖 Агенты",
-    "other": "🧩 Прочие",
-}
-# лимиты grounding из AI Studio: (название, использовано, лимит)
-# лимит 0 = на бесплатном тарифе недоступно
-MAP_GROUNDING = [
-    ("Gemini 3.1 Pro", 0, 0),
-    ("Gemini 3 Flash", 0, 0),
-    ("Gemini 2 Flash", 0, 0),
-    ("Computer Use Preview", 0, 0),
-    ("Gemini 2.5 Flash Lite", 0, 0),
-]
-SEARCH_GROUNDING = [
-    ("Default", 0, 1500),
-    ("Gemini 3 и новее", 0, 0),
-    ("Gemini 2", 0, 1500),
-    ("Gemini 2.5", 0, 1500),
-]
-
-# тарифы: (значок, название, платный). Google не отдаёт тариф через API-ключ, поэтому он определяется
-# по доступу к платным моделям (.geminiplan check) или указывается вручную (.geminiplan tier1 2027-03-01)
 PLANS = {
     "free": ("🆓", "Бесплатный", False),
     "tier1": ("💎", "Платный · Tier 1", True),
@@ -700,8 +616,8 @@ class AskGeminiMod(loader.Module):
             ),
             loader.ConfigValue(
                 "model",
-                "gemini-flash-latest",
-                "Модель. Если ошибка 404 — посмотри доступные командой .geminimodels",
+                "auto",
+                "Модель: auto — выбрать из текущего каталога Google, или точный ID из .geminimodels. Автоподбор не выбирает Pro/неизвестные дорогие семейства без явно указанного платного режима.",
                 validator=loader.validators.String(),
             ),
             loader.ConfigValue(
@@ -713,7 +629,7 @@ class AskGeminiMod(loader.Module):
             loader.ConfigValue(
                 "daily_limit",
                 0,
-                "Твой дневной лимит запросов для выбранной модели (смотри на aistudio.google.com/rate-limit). 0 = не знаю",
+                "Твой дневной локальный ориентир для выбранной модели (в auto — для каждой модели). 0 = квота неизвестна.",
                 validator=loader.validators.Integer(minimum=0, maximum=1000000),
             ),
             loader.ConfigValue(
@@ -725,7 +641,7 @@ class AskGeminiMod(loader.Module):
             loader.ConfigValue(
                 "show_left",
                 False,
-                "Показывать под ответом, сколько примерно запросов осталось",
+                "Показывать локальную оценку остатка по указанному владельцем лимиту (не данные квоты Google).",
                 validator=loader.validators.Boolean(),
             ),
             loader.ConfigValue(
@@ -1147,16 +1063,15 @@ class AskGeminiMod(loader.Module):
         self._db.set(self.strings["name"], "usage", raw)
         return m
 
-    def _limit_for(self, model):
-        """Дневной лимит запросов для модели: свой (.geminilimit) → общий для текущей → из таблицы."""
-        custom = (self._db.get(self.strings["name"], "limits", {}) or {}).get(model)
-        if custom:
-            return int(custom)
-        if model == self.config["model"] and int(self.config["daily_limit"]):
-            return int(self.config["daily_limit"])
-        if self._plan()["paid"]:
-            return 0  # на платном тарифе цифры бесплатной таблицы не подходят
-        return self._table_rpd(model) or DEFAULT_LIMITS.get(model, 0)
+    def _limit_for(self,model):
+        # No guesses: Google models.list exposes context length, not project RPM/TPM/RPD.
+        raw=self._db.get(self.strings["name"],"limits",{}) or {}
+        v=raw.get(model) if isinstance(raw,dict) else None
+        if type(v) is int and 0<v<=1000000:
+            return v
+        v=self.config.get("daily_limit",0)
+        configured=self._model_id(self.config.get("model"))
+        return int(v) if type(v) is int and 0<v<=1000000 and configured in (model,"auto") else 0
 
     def _left_text(self, model):
         limit = self._limit_for(model)
@@ -1226,7 +1141,10 @@ class AskGeminiMod(loader.Module):
 
     async def _call(self, model, question, images, history, opts=None):
         opts = opts or {}
-        gemma = self._key(model).startswith("gemma")
+        model=self._model_id(model)
+        if not model or model=="auto":
+            raise RuntimeError("Требуется конкретный ID модели.")
+        gemma = model.casefold().startswith("gemma")
         system = opts["system"] if "system" in opts else self.config["system"]
         now = self._local_now()
         system = f"{system or ''}\nТекущая дата и время (системные часы): {now:%Y-%m-%d %H:%M %Z %z}. Не подменяй их датой обучения модели."
@@ -1344,19 +1262,9 @@ class AskGeminiMod(loader.Module):
             logger.debug("AskGemini: temporary cleanup unavailable")
 
     async def _api_ids(self):
-        """Список id моделей для обычных вопросов (без TTS, картинок и т.п.)."""
-        return [n for n in await self._api_all_ids() if not any(x in n for x in NON_CHAT)]
+        return [n for n in await self._api_all_ids() if self._catalog_chat(n)]
 
-    def _tier(self, entry):
-        """Чем меньше, тем лучше: (на платном Pro) → обычные Flash → Lite → Gemma."""
-        name = entry[0].lower()
-        if name.startswith("gemma"):
-            return 2
-        if "lite" in name:
-            return 1
-        if "pro" in name and self._plan()["paid"]:
-            return -1
-        return 0
+
 
     def _state(self):
         return self._db.get(self.strings["name"], "autostate", None) or None
@@ -1366,25 +1274,28 @@ class AskGeminiMod(loader.Module):
             self.strings["name"], "autostate", {"home": home, "auto": auto} if home else None
         )
 
-    async def _pick(self, tried, tried_entries, kinds):
-        """Подбирает следующую подходящую модель: доступную на бесплатном тарифе, не исчерпанную, умеющую такой запрос."""
-        used = self._usage()["models"]
-        now = time.time()
-        best, best_key = None, None
-        for n in await self._api_ids():
-            e = self._match(n)
-            if n in tried or e is None or e[1] != "text" or not self._avail(e):
+    async def _pick(self,tried,tried_entries,kinds,profile="balanced",timeout=8):
+        try:
+            ids=await asyncio.wait_for(self._api_ids(),timeout=timeout)
+        except asyncio.TimeoutError:
+            return None
+        tried=set(tried)
+        families=set(tried_entries)
+        candidates=[];reserve=[]
+        key=self.config["api_key"]
+        for name in ids:
+            if name in tried or self._catalog_family(name) in families or not self._can(name,kinds):
                 continue
-            if any(e is t for t in tried_entries):
+            rank=self._catalog_rank(name,profile)
+            if rank is None:
                 continue
-            if self._key_dead(self.config["api_key"], n) or self._cool.get(n, 0) > now:
+            if self._key_dead(key,name) or self._cool.get(name,0)>time.time():
+                # Quota is project-scoped; the existing rotation checks the other keys.
+                if self.config.get("auto_key") and any(k!=key and not self._key_dead(k,name) for k in self._keys()):
+                    reserve.append((rank,name))
                 continue
-            if not self._can(n, kinds):
-                continue
-            key = (self._tier(e), MODEL_LIMITS.index(e), len(n))
-            if best_key is None or key < best_key:
-                best, best_key = n, key
-        return best
+            candidates.append((rank,name))
+        return min(candidates or reserve)[1] if candidates or reserve else None
 
     def _set_model(self, model):
         try:
@@ -1405,14 +1316,27 @@ class AskGeminiMod(loader.Module):
             lock.release()
 
     async def _ask_inner(self, chat_id, question, images, notify, history, kinds, opts):
-        model = self.config["model"]
-        profile = opts.get("assistant_profile")
-        scoped_profile = profile in ("auto","fast","balanced","reasoning","coding","vision")
+        configured=self._model_id(self.config["model"])
+        if not configured:
+            raise RuntimeError("Некорректное имя модели. Укажи auto или ID из .geminimodels.")
+        model=configured
+        profile=opts.get("assistant_profile")
+        scoped_profile=profile in ("auto","fast","balanced","reasoning","coding","vision")
+        auto_mode=configured=="auto"
+        retry_model=self._model_id(opts.pop("retry_model",""))
+        if retry_model and retry_model!="auto":
+            model=retry_model
+        elif auto_mode and not scoped_profile:
+            model=await self._pick([],[],kinds,profile="balanced",timeout=8)
+        if not model:
+            raise RuntimeError("Каталог Gemini недоступен или нет подходящих моделей. .geminimodels · проверь ключ/квоту или выбери ID вручную.")
         if scoped_profile:
             opts["assistant_kind"] = self._assistant_profile_kind(profile,opts.get("assistant_question",question),kinds)
             selected = await self._assistant_pick_profile(opts["assistant_kind"],question,kinds)
             if selected:
                 model = selected
+            elif auto_mode and model=="auto":
+                raise RuntimeError("Нет подтверждённой модели для этого профиля. .geminimodels")
             if notify:
                 label = _html.escape(str(opts["assistant_kind"]))
                 chosen = _html.escape(str(model))
@@ -1420,7 +1344,7 @@ class AskGeminiMod(loader.Module):
         tried, tried_entries, switches = [], [], []
         rot = {"tried": set(), "sw": switches}
 
-        st = None if scoped_profile else self._state()
+        st = None if scoped_profile or auto_mode else self._state()
         if st and model != st.get("auto"):
             st = None  # модель поменяли вручную — запоминать нечего
             self._set_state()
@@ -1446,9 +1370,7 @@ class AskGeminiMod(loader.Module):
 
         while True:
             tried.append(model)
-            entry = self._match(model)
-            if entry is not None:
-                tried_entries.append(entry)
+            tried_entries.append(self._catalog_family(model))
             await self._ensure_key(model, rot, images, opts, notify)
 
             if not self.config["auto_switch"]:
@@ -1490,7 +1412,7 @@ class AskGeminiMod(loader.Module):
 
             if notify:
                 await notify(f"⚠️ <b>{why}</b> (<code>{model}</code>)\n🔍 Ищу подходящую модель…")
-            nxt = await self._pick(tried, tried_entries, kinds)
+            nxt = await self._pick(tried,tried_entries,kinds,profile=opts.get("assistant_kind","balanced")) if len(tried)<4 else None
             if not nxt:
                 raise RuntimeError(f"{why}, а подходящих моделей больше нет (пробовал: {', '.join(tried)})") from last_error
             switches.append((model, nxt, why))
@@ -1501,20 +1423,9 @@ class AskGeminiMod(loader.Module):
                     "⏳ <b>Gemini думает…</b>"
                 )
 
-        if model != origin and not scoped_profile:
+        if model != origin and not scoped_profile and not auto_mode:
             self._set_model(model)
             self._set_state(st["home"] if st else origin, model)
-
-        used_entry = self._match(model)
-        if (
-            used_entry
-            and used_entry[1] == "text"
-            and used_entry[2] == 0
-            and used_entry[4] == 0
-            and not self._plan()["paid"]
-        ):
-            self._plan_set("tier1", detected=True)
-            self._notice = "💎 Обнаружен платный тариф: открыты все модели. Подробности: .geminiplan"
 
         opts["used_model"] = model
         meta = data.get("usageMetadata") or {}
@@ -1822,75 +1733,31 @@ class AskGeminiMod(loader.Module):
         s = re.sub(r"(\d)\.0(?!\d)", r"\1", (s or "").lower().replace("models/", ""))
         return re.sub(r"[^a-z0-9]", "", s)
 
-    def _match(self, model):
-        """Находит строку таблицы лимитов по id модели из API (самое длинное совпадение по началу)."""
-        key = self._key(model)
-        best, best_len = None, 0
-        for e in MODEL_LIMITS:
-            k = self._key(e[0])
-            if key.startswith(k) and len(k) > best_len:
-                best, best_len = e, len(k)
-        return best
 
-    def _table_rpd(self, model):
-        e = self._match(model)
-        return e[4] if e and isinstance(e[4], int) else 0
 
-    @staticmethod
-    def _n(v):
-        if v is None:
-            return "∞"
-        if v == "-":
-            return "—"
-        if v >= 1_000_000:
-            return f"{v / 1_000_000:g}M"
-        if v >= 1000:
-            return f"{v / 1000:g}K"
-        return str(v)
 
-    def _avail(self, e):
-        """Модель доступна: есть лимит на бесплатном тарифе или (на платном) это текстовая модель."""
-        if e[2] != 0 or e[4] != 0:
-            return True
-        return e[1] == "text" and self._plan()["paid"]
 
-    def _custom_limit(self, e):
-        limits = self._db.get(self.strings["name"], "limits", {}) or {}
-        for mid, v in limits.items():
-            if v and self._match(mid) is e:
-                return int(v)
-        return 0
 
-    def _detail_block(self, e, used, exhausted, is_cur):
-        n = self._n
-        paid = self._plan()["paid"]
-        locked = e[2] == 0 and e[4] == 0  # на бесплатном тарифе закрыта
-        custom = self._custom_limit(e)
-        rpd = custom or ("tier" if paid else e[4])
-        rows = []
+
+
+
+
+    def _detail_block(self,model,used,exhausted,is_cur):
+        name=model["id"]
+        limit=self._limit_for(name)
+        rows=[f"📨 Локально за сутки: <b>{self._fmt(used)}</b>"]
         if exhausted:
-            rows.append("⛔ Наблюдавшийся суточный 429; точный остаток неизвестен")
-        elif rpd == "tier":
-            rows.append(f"📨 Сегодня: <b>{self._fmt(used)}</b> · лимит по твоему тарифу")
-        elif isinstance(rpd, int) and rpd:
-            bar, pct = self._bar(used, rpd)
-            rows.append(f"{bar} <b>{pct}%</b>")
-            rows.append(
-                f"📨 Локально: <b>{self._fmt(used)}</b> / {n(rpd)} · "
-                f"оценка ~{self._fmt(max(rpd - used, 0))}"
-            )
+            rows.append("⛔ Наблюдался суточный 429")
+        if limit:
+            bar,pct=self._bar(used,limit)
+            rows.append(f"{bar} {pct}% · локальная оценка ~{self._fmt(max(limit-used,0))} из {self._fmt(limit)}")
         else:
-            rows.append(f"📨 Локально: <b>{self._fmt(used)}</b>; лимит неизвестен")
-        if not paid:
-            rows.append(f"⚡ В минуту: <b>{n(e[2])}</b> запр.")
-            rows.append(f"🔤 Токены в минуту: <b>{n(e[3])}</b>")
-        elif locked:
-            rows.append("🔓 Открыта твоей подпиской")
-        icon = "💎" if (paid and locked) else "🤖"
-        tree = [f"┌ {icon} <b>{e[0]}</b>" + (" ⭐" if is_cur else "")]
-        for i, r in enumerate(rows):
-            tree.append(("└ " if i == len(rows) - 1 else "├ ") + r)
-        return "<blockquote>" + "\n".join(tree) + "</blockquote>"
+            rows.append("Квота проекта неизвестна")
+        if model.get("input") or model.get("output"):
+            rows.append("Контекст, не квота: "+str(model.get("input") or "—")+" вход / "+str(model.get("output") or "—")+" выход токенов")
+        methods=", ".join(model["methods"][:4])
+        rows.append("API: "+_html.escape(methods))
+        return "<blockquote>🤖 <b>"+_html.escape(model["title"])+"</b>"+(" ⭐" if is_cur else "")+"\n<code>"+_html.escape(name)+"</code>\n"+"\n".join(rows)+"</blockquote>"
 
     # ---------- тариф и подписка ----------
 
@@ -1916,7 +1783,7 @@ class AskGeminiMod(loader.Module):
                 expired = days < 0
             except ValueError:
                 exp = None
-        eff = "free" if expired else tier
+        eff = "free" if expired or st.get("detected") else tier
         icon, label, paid = PLANS[eff]
         return {
             "tier": tier, "eff": eff, "icon": icon, "label": label, "paid": paid,
@@ -1938,7 +1805,7 @@ class AskGeminiMod(loader.Module):
 
     def _plan_line(self):
         p = self._plan()
-        text = f"{p['icon']} Тариф: <b>{p['label']}</b>"
+        text = f"{p['icon']} Режим: <b>{p['label']}</b> (настройка, не подтверждение Google)"
         if p["expired"]:
             text += f" · ⌛ срок истёк {p['expires']}"
         elif p["paid"] and p["expires"]:
@@ -1965,121 +1832,37 @@ class AskGeminiMod(loader.Module):
         return text
 
     def _plan_card(self):
-        p = self._plan()
-        text_all = [e for e in MODEL_LIMITS if e[1] == "text"]
-        free_cnt = sum(1 for e in text_all if e[2] != 0 or e[4] != 0)
-        open_cnt = sum(1 for e in text_all if self._avail(e))
+        p=self._plan()
+        rows=["💳 <b>Тариф Gemini · настройка владельца</b>",self._plan_line()]
+        if p.get("detected"):
+            rows.append("⚠️ Ранее тариф определялся приблизительно. Сейчас он не считается подтверждённым; укажи его вручную.")
+        if p.get("expires"):
+            rows.append("До: <code>"+_html.escape(str(p["expires"]))+"</code>")
+        rows.extend(["<code>.geminiplan tier1</code> — явно разрешить подбор платных моделей при наличии API-биллинга.",
+                     "<code>.geminiplan free</code> — авто подбирает консервативные семейства Flash/Gemma.",
+                     "<code>.geminiplan check</code> — проверить каталог без платного тестового запроса.",
+                     "Тариф, квоты и остаток Google не подтверждаются списком моделей. Проверь AI Studio → Rate Limit / Billing.",
+                     "<code>.geminilimit модель число</code> — свой дневной ориентир."])
+        return "\n\n".join(rows)
 
-        title = f"{p['icon']} Тариф: <b>{p['label']}</b>"
-        if p["paid"] and p["detected"]:
-            title += " <i>(определён автоматически)</i>"
-        rows = [title]
-        if p["expired"]:
-            rows.append(f"⌛ Срок истёк <b>{p['expires']}</b> — режим: бесплатный")
-        elif p["expires"]:
-            frac = min(max(p["days"], 0), 30) / 30
-            color = "🟩" if frac >= 0.5 else ("🟨" if frac >= 0.25 else "🟥")
-            filled = max(round(frac * 10), 1 if p["days"] > 0 else 0)
-            rows.append(f"{color * filled}{'⬜' * (10 - filled)} <b>{p['days']} дн.</b>")
-            rows.append(f"📅 До: <b>{p['expires']}</b>")
-        elif p["paid"]:
-            rows.append("📅 Срок не указан: <code>.geminiplan tier1 2027-03-01</code>")
-        if p["paid"]:
-            rows.append(f"🤖 Текстовых моделей: <b>{open_cnt}</b> <i>(+{open_cnt - free_cnt} по подписке)</i>")
-            rows.append("📊 Лимиты: по твоему тарифу (свои: <code>.geminilimit модель число</code>)")
-        else:
-            rows.append(f"🤖 Текстовых моделей: <b>{free_cnt}</b>")
-            rows.append("📊 Лимиты: как в таблице AI Studio для бесплатного тарифа")
-        tree = []
-        for i, r in enumerate(rows):
-            tree.append(("┌ " if i == 0 else "└ " if i == len(rows) - 1 else "├ ") + r)
-        out = ["💳 <b>Твой тариф Gemini</b>", "<blockquote>" + "\n".join(tree) + "</blockquote>"]
-        if p["paid"]:
-            out.append(
-                "💎 <b>Что даёт платный режим</b>\n"
-                "<blockquote>"
-                "┌ Открыты все текстовые модели, включая Pro\n"
-                "├ Автосмена и автовозврат работают по всему списку, Pro в приоритете\n"
-                "├ Под каждым ответом — значок тарифа и модель\n"
-                "└ Предупреждение, когда подписка подходит к концу"
-                "</blockquote>"
-            )
-        else:
-            out.append(
-                "🔓 <b>Есть платный доступ?</b>\n"
-                "<blockquote>"
-                "┌ <code>.geminiplan check</code> — проверить ключ автоматически\n"
-                "└ <code>.geminiplan tier1 2027-03-01</code> — указать вручную (тариф и дата окончания)"
-                "</blockquote>"
-            )
-        out.append(
-            "ℹ️ <i>Google не отдаёт через API-ключ ни тип подписки, ни срок. Платный доступ видно по тому, "
-            "отвечают ли платные модели, а срок вводится вручную. Подписка Google AI Pro/Ultra для приложения "
-            "Gemini — это обычно не то же самое, что платный тариф API.</i>"
-        )
-        return "\n".join(out)
 
-    async def _probe_paid(self):
-        """Крошечный запрос к модели, закрытой на бесплатном тарифе. True — платный, False — бесплатный, None — неясно."""
-        cand = None
-        for n in await self._api_ids():
-            e = self._match(n)
-            if e and e[1] == "text" and e[2] == 0 and e[4] == 0 and "gemma" not in n:
-                cand = n
-                if "pro" in n:
-                    break
-        if not cand:
-            return None, None
-        payload = {
-            "contents": [{"role": "user", "parts": [{"text": "hi"}]}],
-            "generationConfig": {"maxOutputTokens": 8},
-        }
-        async with self._session() as session:
-            async with session.post(
-                f"{BASE}/models/{cand}:generateContent", json=payload, headers=self._headers()
-            ) as resp:
-                status = resp.status
-        if status == 200:
-            return True, cand
-        if status == 429:
-            return False, cand
-        return None, cand
 
     @loader.command()
     async def geminiplan(self, message):
-        """— тариф и срок подписки (check — определить; tier1/tier2/tier3/pro/ultra дата — указать; free — сбросить)"""
+        """— настраиваемый режим тарифа (check — проверка каталога; tier1/tier2/tier3/pro/ultra дата — указать; free — сбросить)"""
         if not self.config["api_key"] and not utils.get_args_raw(message).strip():
             await utils.answer(message, self.strings["no_key"])
             return
         args = utils.get_args_raw(message).strip().lower().split()
         if args and args[0] == "check":
             if not self.config["api_key"]:
-                await utils.answer(message, self.strings["no_key"])
+                await utils.answer(message,self.strings["no_key"])
                 return
-            msg = await utils.answer(
-                message,
-                "🔎 <b>Проверяю тариф…</b>\n<i>Отправляю один крошечный запрос к платной модели "
-                "(на бесплатном он ничего не стоит, на платном — доли цента)</i>",
-            )
-            try:
-                paid, model = await self._probe_paid()
-            except Exception as e:
-                await utils.answer(msg, f"⚠️ <b>Ошибка проверки:</b> <code>{utils.escape_html(str(e))}</code>")
-                return
-            if paid is True:
-                if not self._plan()["paid"]:
-                    self._plan_set("tier1", detected=True)
-                res = f"✅ <b>Платный доступ найден</b>: <code>{model}</code> ответила"
-            elif paid is False:
-                res = (
-                    f"🆓 <b>Ключ работает как бесплатный</b>: <code>{model}</code> закрыта лимитом.\n"
-                    "Для платного нужен платёжный аккаунт у ключа (Cloud Billing)."
-                )
-                if self._plan()["paid"]:
-                    res += "\n⚠️ <i>У тебя указан платный тариф — проверь, тот ли ключ вставлен.</i>"
-            else:
-                res = "❔ <b>Не удалось определить</b>: ответ API был неожиданным. Укажи тариф вручную."
-            await utils.answer(msg, self._decorate(res + "\n\n" + self._plan_card()))
+            rows,stale=await self._catalog_refresh(force=True)
+            count=sum("generateContent" in row["methods"] and self._catalog_chat(name) for name,row in rows.items())
+            msg=("✅ Каталог получен: "+str(count)+" разговорных моделей." if rows and not stale else
+                 "⚠️ Не удалось получить свежий каталог; тариф не определён.")
+            await utils.answer(message,self._decorate(msg+"\n\n"+self._plan_card()))
             return
 
         if args:
@@ -2111,120 +1894,64 @@ class AskGeminiMod(loader.Module):
         await utils.answer(message, self._decorate(self._plan_card()))
 
     @loader.command()
-    async def geminimodels(self, message):
-        """— модели и сколько запросов осталось (all — без фильтра)"""
+    async def geminimodels(self,message):
+        """— динамический каталог, all — все типы, refresh — обновить, set ID/auto — выбрать."""
         if not self.config["api_key"]:
-            await utils.answer(message, self.strings["no_key"])
+            await utils.answer(message,self.strings["no_key"])
             return
-        try:
-            async with self._session() as session:
-                async with session.get(
-                    f"{BASE}/models?pageSize=200", headers=self._headers()
-                ) as resp:
-                    data = await resp.json(content_type=None)
-                    if resp.status != 200:
-                        raise RuntimeError(self._error(resp.status, data))
-        except Exception as e:
-            await utils.answer(message, f"⚠️ <b>Ошибка:</b> <code>{utils.escape_html(str(e))}</code>")
+        args=utils.get_args_raw(message).strip().split()
+        if args and args[0].lower()=="set":
+            if len(args)!=2:
+                await utils.answer(message,"<code>.geminimodels set auto</code> или <code>.geminimodels set ID</code>.")
+                return
+            wanted=self._model_id(args[1])
+            if wanted=="auto":
+                self._set_model("auto");self._set_state()
+                await utils.answer(message,"✅ Автоподбор из текущего каталога включён.")
+                return
+            rows,stale=await self._catalog_refresh()
+            if stale or wanted not in rows or "generateContent" not in rows[wanted]["methods"] or not self._catalog_chat(wanted):
+                await utils.answer(message,"⚠️ Модель не подтверждена свежим разговорным каталогом. Проверь .geminimodels refresh.")
+                return
+            self._set_model(wanted);self._set_state()
+            await utils.answer(message,"✅ Выбрана <code>"+_html.escape(wanted)+"</code>. Доступ и стоимость зависят от проекта.")
             return
-
-        show_all = utils.get_args_raw(message).strip().lower() == "all"
-        api_names = sorted(
-            m["name"].replace("models/", "")
-            for m in data.get("models", [])
-            if "generateContent" in m.get("supportedGenerationMethods", [])
-            and ("gemini" in m["name"] or "gemma" in m["name"])
-        )
-        if not show_all:
-            api_names = [n for n in api_names if not any(x in n for x in NON_CHAT)]
-
-        used_by = self._local_group_usage(self.config["api_key"])
-        current = self.config["model"]
-        cur_entry = self._match(current)
-
-        def usage_of(entry):
-            used, exhausted = 0, False
-            for mid, m in used_by.items():
-                if self._match(mid) is entry:
-                    used += m.get("req", 0)
-                    exhausted = exhausted or bool(m.get("exhausted"))
-            return used, exhausted
-
-        by_cat = {}
-        for e in MODEL_LIMITS:
-            by_cat.setdefault(e[1], []).append(e)
-
-        paid = self._plan()["paid"]
-        header = (
-            "📋 <b>Модели Gemini · ориентиры и локальный расход</b>\n"
-            f"{self._plan_line()}\n"
-            + (self._key_line() + "\n" if self._key_line() else "")
-            +
-            f"<i>🔄 сброс через {self._reset_in()} · ⭐ текущая модель"
-            + ("" if paid else "\n⚡ запросов/мин · 🔤 токенов/мин · 📨 запросов/день")
-            + "</i>"
-        )
-        blocks = []
-
-        # 1. доступные текстовые модели — подробно
-        text_ok = [e for e in by_cat.get("text", []) if self._avail(e)]
-        if paid:
-            text_ok.sort(key=lambda e: (e is not cur_entry, self._tier(e), MODEL_LIMITS.index(e)))
-        else:
-            text_ok.sort(key=lambda e: (e is not cur_entry, -(e[4] or 0), e[0]))
-        if text_ok:
-            blocks.append(f"<b>{CATEGORIES['text']}</b>")
-            for e in text_ok:
-                used, exhausted = usage_of(e)
-                blocks.append(self._detail_block(e, used, exhausted, e is cur_entry))
-
-        # модели из API, которых нет в таблице (например, алиасы *-latest)
-        extra = [n for n in api_names if self._match(n) is None]
-        if extra:
-            lines = "\n".join(f"▫️ <code>{n}</code>" for n in extra)
-            blocks.append(
-                "<b>📦 Есть в API, но нет в таблице лимитов</b>\n"
-                f"<blockquote>{lines}</blockquote>"
-            )
-
-        blocks.append(
-            "💡 <i>Выбрать модель: <code>.cfg AskGemini</code> → model. "
-            "Свой лимит в день: <code>.geminilimit &lt;модель&gt; &lt;число&gt;</code>. "
-            "Квоты Google общие для проекта; показаны локальные счётчики и ориентиры, фактический остаток неизвестен. "
-            "Модели из API без фильтра: <code>.geminimodels all</code></i>"
-        )
-
-        # собираем сообщения, не разрывая блоки (лимит Telegram ~4096 символов)
-        messages, cur = [], header
+        pages=[x for x in args if re.fullmatch(r"[1-9]\d{0,3}",x)]
+        if len(pages)>1 or any(x.lower() not in ("all","refresh") and x not in pages for x in args):
+            await utils.answer(message,"<code>.geminimodels</code> · <code>.geminimodels all 2</code> · <code>.geminimodels refresh</code> · <code>.geminimodels set ID</code>.")
+            return
+        rows,stale=await self._catalog_refresh(force=any(x.lower()=="refresh" for x in args))
+        if not rows:
+            await utils.answer(message,"⚠️ Не удалось получить каталог Gemini. Проверь ключ или сеть; не показываю выдуманный список.")
+            return
+        show_all=any(x.lower()=="all" for x in args)
+        names=[n for n,r in rows.items() if show_all or ("generateContent" in r["methods"] and self._catalog_chat(n))]
+        current=self.config["model"];usage=self._local_group_usage(self.config["api_key"])
+        names=sorted(names,key=lambda n:(n!=current,n))
+        size=12;total=max(1,(len(names)+size-1)//size)
+        page=min(total,int(pages[0]) if pages else 1)
+        header=("📋 <b>Модели из Gemini API</b> · "+str(len(names))+"\nСтраница "+str(page)+"/"+str(total)+"\n"
+               +"Текущая настройка: <code>"+_html.escape(current)+"</code>\n"
+               +("⚠️ Показан кэш: свежий запрос не удался.\n" if stale else "")
+               +"<i>Доступность в списке не гарантирует доступ к генерации. RPM/TPM/RPD проекта видны в AI Studio, а не в models.list.</i>")
+        blocks=[]
+        for name in names[(page-1)*size:page*size]:
+            record=usage.get(name,{})
+            blocks.append(self._detail_block(rows[name],record.get("req",0),self._quota_state(self.config["api_key"],name)[0],name==current))
+        if page<total:
+            blocks.append("Следующая: <code>.geminimodels "+("all " if show_all else "")+str(page+1)+"</code>")
+        blocks.append("💡 <code>.geminimodels set auto</code> или <code>.geminimodels set ID</code> — выбор. <code>.geminimodels all</code> — специальные модели; <code>.geminimodels refresh</code> — обновить список. <code>.geminilimit ID число</code> — личный ориентир на день.")
+        buf=header;parts=[]
         for b in blocks:
-            if len(cur) + len(b) + 2 > 3600:
-                messages.append(cur)
-                cur = b
+            if len(buf)+len(b)>3600:
+                parts.append(buf);buf=b
             else:
-                cur += "\n\n" + b
-        messages.append(cur)
+                buf+="\n\n"+b
+        parts.append(buf)
+        await utils.answer(message,self._decorate(parts[0]))
+        for part in parts[1:]:
+            await message.respond(self._decorate(part))
 
-        await utils.answer(message, self._decorate(messages[0]))
-        for extra_msg in messages[1:]:
-            await message.respond(self._decorate(extra_msg))
-
-    def _grounding_block(self, icon, title, items):
-        """Блок лимитов grounding в виде дерева: доступно / недоступно на бесплатном тарифе."""
-        rows = []
-        for name, used, lim in items:
-            if not lim:
-                rows.append(f"🚫 <b>{name}</b> — недоступно · <code>0 / 0</code>")
-            else:
-                bar, pct = self._bar(used, lim)
-                rows.append(
-                    f"✅ <b>{name}</b>\n"
-                    f"{bar} <b>{pct}%</b> · <code>{self._fmt(used)} / {self._fmt(lim)}</code> в день"
-                )
-        tree = [f"┌ {icon} <b>{title}</b>"]
-        for i, r in enumerate(rows):
-            prefix = "└ " if i == len(rows) - 1 else "├ "
-            tree.append(prefix + r.replace("\n", "\n│    "))
-        return "<blockquote>" + "\n".join(tree) + "</blockquote>"
 
     @loader.command()
     async def geminilimit(self, message):
@@ -2233,13 +1960,16 @@ class AskGeminiMod(loader.Module):
         if not args or not args[-1].isdigit():
             await utils.answer(
                 message,
-                "ℹ️ Использование: <code>.geminilimit gemini-3.8-flash 20</code> "
-                "или <code>.geminilimit 500</code> (для текущей модели). "
-                "Цифры смотри на aistudio.google.com/rate-limit.",
+                "ℹ️ <code>.geminilimit ID число</code> — дневной локальный ориентир, 0 — удалить. "
+                "В ручном режиме можно <code>.geminilimit 500</code>. "
+                "Квоту своего проекта смотри в AI Studio → Rate Limit.",
             )
             return
         number = int(args[-1])
-        model = args[0] if len(args) > 1 else self.config["model"]
+        model=self._model_id(args[0] if len(args)>1 else self.config["model"])
+        if len(args)>2 or not model or model=="auto" or number>1000000:
+            await utils.answer(message,"⚠️ Укажи конкретный ID модели из .geminimodels и число от 0 до 1000000. В auto для лимита нужен ID.")
+            return
         limits = dict(self._db.get(self.strings["name"], "limits", {}) or {})
         if number:
             limits[model] = number
@@ -2758,14 +2488,14 @@ class AskGeminiMod(loader.Module):
     async def _next_model(self, bad):
         """Модель дала неподходящий ответ: выбираем другую и записываем её в настройки."""
         self._cool[bad] = time.time() + 600
-        entry = self._match(bad)
-        nxt = await self._pick([bad], [entry] if entry else [], set())
+        nxt = await self._pick([bad],[self._catalog_family(bad)],set())
         if not nxt:
             return None
         st = self._state()
         home = st["home"] if st and bad == st.get("auto") else bad
-        self._set_model(nxt)
-        self._set_state(home, nxt)
+        if self.config["model"]!="auto":
+            self._set_model(nxt)
+            self._set_state(home,nxt)
         return nxt
 
     async def _run_gen(self, message, kind, busy, usage, parse):
@@ -2808,7 +2538,7 @@ class AskGeminiMod(loader.Module):
             try:
                 return parse(answer), all_switches, status, opts, brief
             except ValueError as ex:
-                bad = self.config["model"]
+                bad = opts.get("used_model",self.config["model"])
                 nxt = await self._next_model(bad) if (self.config["auto_switch"] and attempt < 2) else None
                 if not nxt:
                     await utils.answer(
@@ -2817,14 +2547,15 @@ class AskGeminiMod(loader.Module):
                         "<code>" + utils.escape_html(answer[:300]) + "</code>",
                     )
                     return None
-                all_switches.append((bad, nxt, "Ответ не подошёл"))
+                opts["retry_model"]=nxt
+                all_switches.append((bad,nxt,"Ответ не подошёл"))
                 await notify(
                     f"⚠️ <b>Ответ не подошёл</b> (<code>{bad}</code>): {utils.escape_html(str(ex))}\n"
                     f"🔄 Беру <code>{nxt}</code> и повторяю…"
                 )
         return None
 
-    def _foot(self, switches):
+    def _foot(self,switches,model=None):
         """Подпись под результатом: смена модели, значок тарифа, уведомления."""
         note = "".join(
             f"🔄 <i>{why}: <code>{old}</code> → <code>{new}</code></i>\n"
@@ -2833,7 +2564,7 @@ class AskGeminiMod(loader.Module):
         plan = self._plan()
         foot = []
         if self.config["show_model"] or plan["paid"]:
-            tag = f"🤖 {self.config['model']}"
+            tag = "🤖 "+_html.escape(str(model or self.config["model"]))
             if plan["paid"]:
                 tag += f" · {plan['icon']} {plan['label']}"
             foot.append(f"<i>{tag}</i>")
@@ -2924,7 +2655,7 @@ class AskGeminiMod(loader.Module):
         cap = f"🌐 <b>Сайт готов</b> — открой файл в браузере\n<i>{utils.escape_html(brief)}</i>\n"
         if opts.get("finish") == "MAX_TOKENS":
             cap += "⚠️ <i>Код обрезан по длине — увеличь file_tokens в .cfg AskGemini</i>\n"
-        cap += self._foot(switches)
+        cap += self._foot(switches,opts.get("used_model"))
         await self._send_result(message, status, self._bio(code, "site.html"), cap)
 
     @loader.command()
@@ -2941,7 +2672,7 @@ class AskGeminiMod(loader.Module):
         cap = f"📄 <b>Файл готов:</b> <code>{utils.escape_html(name)}</code>\n<i>{utils.escape_html(brief)}</i>\n"
         if opts.get("finish") == "MAX_TOKENS":
             cap += "⚠️ <i>Файл обрезан по длине — увеличь file_tokens в .cfg AskGemini</i>\n"
-        cap += self._foot(switches)
+        cap += self._foot(switches,opts.get("used_model"))
         await self._send_result(message, status, self._bio(body, name), cap, force_document=True)
 
     # ----- таблицы -----
@@ -3047,7 +2778,7 @@ class AskGeminiMod(loader.Module):
                 files.append(self._bio(self._build_csv(cols, rows), fname))
         if opts.get("finish") == "MAX_TOKENS":
             cap += "⚠️ <i>Ответ мог обрезаться — проверь последние строки</i>\n"
-        cap += tip + self._foot(switches)
+        cap += tip + self._foot(switches,opts.get("used_model"))
         await self._send_result(message, status, files, cap, force_document=True)
 
     # ----- озвучка -----
@@ -3089,47 +2820,141 @@ class AskGeminiMod(loader.Module):
             pass
         return self._pcm_wav(pcm, rate, channels), "wav"
 
-    async def _api_all_ids(self):
-        """Все модели с generateContent, включая TTS и картинки (кэш на 10 минут)."""
-        if self._api_all_cache and time.time() - self._api_all_cache[0] < 600:
-            return self._api_all_cache[1]
+    @staticmethod
+    def _model_id(value):
+        if not isinstance(value,str):
+            return ""
+        value=value.strip()
+        if value.startswith("models/"):
+            value=value[7:]
+        return value if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}",value) else ""
+
+    @staticmethod
+    def _catalog_chat(name):
+        name=str(name).casefold()
+        return name.startswith(("gemini-","gemma-")) and not any(x in name for x in NON_CHAT)
+
+    def _catalog_snapshot(self):
+        cache=getattr(self,"_catalog_cache",{})
+        rec=cache.get(self._kid(self.config.get("api_key")),()) if isinstance(cache,dict) else ()
+        return rec if isinstance(rec,tuple) and len(rec)==2 else (0,{})
+
+    @staticmethod
+    def _catalog_model_row(model):
+        if not isinstance(model,dict):
+            return None
+        name=AskGeminiMod._model_id(model.get("name"))
+        if not name or not str(model.get("name","")).startswith("models/"):
+            return None
+        methods=model.get("supportedGenerationMethods")
+        if not isinstance(methods,list):
+            return None
+        methods=tuple(dict.fromkeys(m for m in methods[:32] if isinstance(m,str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,63}",m)))
+        if not methods:
+            return None
+        def tokens(key):
+            v=model.get(key)
+            return v if type(v) is int and 0<v<=1000000000 else None
+        base=AskGeminiMod._model_id(model.get("baseModelId"))
+        return {"id":name,"base":base or name,"title":str(model.get("displayName") or name)[:128],
+                "methods":methods,"input":tokens("inputTokenLimit"),"output":tokens("outputTokenLimit"),
+                "thinking":model.get("thinking") if type(model.get("thinking")) is bool else None}
+
+    async def _catalog_refresh(self,force=False):
+        # Models returned by the Google API, never a compiled list or a guessed quota table.
+        # Cache is isolated by hashed API-key identity, including manual .cfg key changes.
+        key=self.config.get("api_key")
+        if not key:
+            return {},False
+        stamp,old=self._catalog_snapshot()
+        if not force and stamp and time.time()-stamp<600:
+            return old,False
+        rows={};page="";seen=set()
         try:
-            async with self._session() as session:
-                async with session.get(f"{BASE}/models?pageSize=200", headers=self._headers()) as resp:
-                    data = await resp.json(content_type=None)
-                    if resp.status != 200:
-                        return []
+            headers={"x-goog-api-key":key,"content-type":"application/json"}
+            async with self._session(total=8) as session:
+                for _ in range(10):
+                    params={"pageSize":200}
+                    if page:
+                        params["pageToken"]=page
+                    async with session.get(f"{BASE}/models",params=params,headers=headers,allow_redirects=False) as resp:
+                        if resp.status!=200:
+                            raise RuntimeError(f"HTTP {resp.status}")
+                        data=await resp.json(content_type=None)
+                    entries=data.get("models") if isinstance(data,dict) else None
+                    if not isinstance(entries,list) or len(entries)>200:
+                        raise ValueError("Invalid catalog response")
+                    for model in entries:
+                        row=self._catalog_model_row(model)
+                        if row:
+                            rows[row["id"]]=row
+                    page=data.get("nextPageToken") or ""
+                    if not page:
+                        break
+                    if not isinstance(page,str) or len(page)>2048 or page in seen:
+                        raise ValueError("Invalid catalog pagination")
+                    seen.add(page)
+                else:
+                    if page:
+                        raise ValueError("Catalog pagination limit")
+            if self.config.get("api_key")!=key:
+                # A concurrent key change must not reuse a different project's catalog.
+                return {},True
+            cache=getattr(self,"_catalog_cache",None)
+            if not isinstance(cache,dict):
+                cache=self._catalog_cache={}
+            kid=self._kid(key)
+            cache.pop(kid,None)
+            cache[kid]=(time.time(),rows)
+            while len(cache)>8:
+                cache.pop(next(iter(cache)))
+            return rows,False
+        except asyncio.CancelledError:
+            raise
         except Exception:
-            return []
-        ids = sorted(
-            m["name"].replace("models/", "")
-            for m in data.get("models", [])
-            if "generateContent" in m.get("supportedGenerationMethods", [])
-            and ("gemini" in m["name"] or "gemma" in m["name"])
-        )
-        self._api_all_cache = (time.time(), ids)
-        return ids
+            logger.debug("AskGemini: models.list temporarily unavailable",exc_info=False)
+            if self.config.get("api_key")!=key:
+                return {},True
+            # Stale listing is clearly labelled; bounded to one day and never crossed to another key.
+            return (old if stamp and 0<=time.time()-stamp<=86400 else {}),True
+
+    def _catalog_family(self,name):
+        _,rows=self._catalog_snapshot()
+        r=rows.get(name,{})
+        return r.get("base") or name
+
+    def _catalog_rank(self,name,profile="balanced"):
+        n=name.casefold()
+        paid=bool(self._plan()["paid"])
+        lite,flash,pro,gemma="lite" in n,"flash" in n,"pro" in n,n.startswith("gemma-")
+        # A family heuristic, not model IDs or a claim that the model is free.
+        # Do not silently select higher-cost or unknown families on an unconfirmed paid plan.
+        if not paid and (pro or not (flash or gemma)):
+            return None
+        if profile=="fast":
+            rank=0 if lite else 1 if flash else 3
+        elif profile in ("reasoning","coding"):
+            rank=0 if pro else 1 if flash and not lite else 2 if not gemma and not lite else 3 if lite else 4
+        else:
+            rank=0 if flash and not lite else 1 if lite else 2 if not gemma else 3
+        ver=re.search(r"(?:gemini|gemma)-(\d+)(?:\.(\d+))?",n)
+        version=(int(ver.group(1)),int(ver.group(2) or 0)) if ver else (0,0)
+        return (rank, "preview" in n or "-exp" in n, -version[0],-version[1], n.endswith("-latest"),n)
+
+    async def _api_all_ids(self):
+        rows,_=await self._catalog_refresh()
+        return sorted(n for n,r in rows.items() if "generateContent" in r["methods"])
 
     async def _tts_models(self):
-        """Модели озвучки, доступные на этом тарифе: новые и не Lite — первыми."""
-        manual = (self.config["tts_model"] or "").strip().replace("models/", "")
+        manual=self._model_id(self.config.get("tts_model",""))
         if manual:
             return [manual]
-        paid = self._plan()["paid"]
-        out = []
-        for n in await self._api_all_ids():
-            if "tts" not in n:
-                continue
-            e = self._match(n)
-            if e is not None:
-                if e[2] == 0 and e[4] == 0 and not paid:
-                    continue
-            elif "pro" in n and not paid:
-                continue
-            out.append(n)
+        if self.config.get("tts_model"):
+            raise RuntimeError("Некорректное имя модели озвучки.")
+        paid=self._plan()["paid"]
+        out=[n for n in await self._api_all_ids() if n.startswith("gemini-") and "tts" in n.casefold() and (paid or "pro" not in n.casefold())]
         out.sort(reverse=True)
-        out.sort(key=lambda n: "lite" in n)
-        return out
+        return sorted(out,key=lambda n:("preview" in n,"lite" in n))
 
     async def _tts_call(self, model, text, voice):
         payload = {
@@ -3295,7 +3120,7 @@ class AskGeminiMod(loader.Module):
             if e.status == 404:
                 raise RuntimeError("модель музыки не найдена (404) — проверь music_model в .cfg AskGemini")
             if e.status == 429:
-                raise RuntimeError("лимит музыки исчерпан (429): бесплатно 15 запросов в минуту и 1500 в день")
+                raise RuntimeError("Google вернул ограничение музыки (429); квота проекта неизвестна")
             raise RuntimeError(f"сервер музыки ответил {e.status}")
         except asyncio.TimeoutError:
             raise RuntimeError("сервер музыки не ответил вовремя")
@@ -9626,39 +9451,9 @@ class AskGeminiMod(loader.Module):
                 profile = "balanced"
         return profile
 
-    async def _assistant_pick_profile(self, profile, question, kinds):
+    async def _assistant_pick_profile(self,profile,question,kinds):
         profile=self._assistant_profile_kind(profile,question,kinds)
-        try:
-            candidates = []
-            key = self.config["api_key"]
-            # A slow catalog request must not block a normal question.
-            ids = await asyncio.wait_for(self._api_ids(),timeout=4)
-            for order, name in enumerate(ids):
-                entry = self._match(name)
-                n = name.casefold()
-                if not n.startswith("gemini-") or entry is None or entry[1] != "text" or not self._avail(entry):
-                    continue
-                exhausted, until = self._quota_state(key, name)
-                if exhausted or until > time.time() or self._key_dead(key,name) or self._cool.get(name,0)>time.time() or not self._can(name,kinds):
-                    continue
-                # Do not silently select Pro on a free plan. Profiles use only known API model ids.
-                if "pro" in n and not self._plan()["paid"]:
-                    continue
-                lite, flash, pro = "lite" in n, "flash" in n, "pro" in n
-                if profile == "fast":
-                    rank = 0 if lite else 1 if flash else 3
-                elif profile in ("reasoning","coding"):
-                    rank = 0 if pro else 1 if flash and not lite else 3 if lite else 2
-                else:
-                    rank = 0 if flash and not lite else 1 if lite else 2
-                # Prefer newer known versions among equally suitable models, stable before preview.
-                ver = re.search(r"gemini-(\d+)(?:\.(\d+))?",n)
-                version = (int(ver.group(1)),int(ver.group(2) or 0)) if ver else (0,0)
-                candidates.append(((rank, "preview" in n, -version[0], -version[1], order),name))
-            return min(candidates)[1] if candidates else None
-        except Exception:
-            logger.debug("AskGemini: profile discovery unavailable",exc_info=True)
-            return None
+        return await self._pick([],[],kinds,profile=profile,timeout=4)
 
     def _assistant_archive_data(self):
         raw = self._db.get("AskGemini", "assistant_dialog_archive_v1", {})
@@ -11708,7 +11503,7 @@ class AskGeminiMod(loader.Module):
                 "<code>.gdo профиль модели auto</code> — подберёт модель под вопрос, fast — быстрее, reasoning/coding — глубже, manual — сброс.\n"
                 "<code>.gdo стиль список</code> — стили: кратко, разработчик, учитель, редактор.\n"
                 "<code>.gdo стиль учитель</code> — включить; <code>.gdo стиль сохранить имя: текст</code> — свой стиль. Настройки отдельны для каждой темы.\n\n"
-                "<code>.geminimodels</code> — доступные модели и лимиты.\n"
+                "<code>.geminimodels</code> — динамический каталог; set ID/auto — выбор, refresh — обновить; лимиты проекта в AI Studio.\n"
                 "<code>.geminiusage</code> · <code>.geminiusageall</code> — расход за сегодня.\n"
                 "<code>.geminilimit модель число</code> — собственный лимит.\n"
                 "<code>.geminiplan</code> — тариф.\n"
@@ -11720,7 +11515,7 @@ class AskGeminiMod(loader.Module):
                 "<code>.geminiyes</code> / <code>.geminino</code> — подтвердить/отменить действие, если запрошено.\n"
                 "<code>.geminihelp install</code> — показать анимацию установки.\n\n"
                 "<b>Автоматически</b>\n"
-                "Смена моделей и ключей при исчерпании лимитов; выбор подходящей модели при недоступности; "
+                "Смена моделей и ключей по фактическим ошибкам API; подбор из живого каталога; "
                 "загрузка больших файлов. Доступность зависит от настроек и тарифа.\n"
                 "<code>.gdo аналитика</code> — добровольные счётчики (в Избранном); "
                 "<code>.gdo аналитика авто</code> — отдельно согласовать ежедневный отчёт." + back
@@ -12618,7 +12413,7 @@ class AskGeminiMod(loader.Module):
     async def _tts_inner(self, text, voice, notify=None, rot=None):
         models = await self._tts_models()
         if not models:
-            raise RuntimeError("в API нет моделей озвучки, доступных на твоём тарифе (список: .geminimodels all)")
+            raise RuntimeError("в каталоге нет подходящих моделей озвучки (список: .geminimodels all)")
         if not self.config["auto_switch"]:
             models = models[:1]
         used = self._usage()["models"]
@@ -12650,8 +12445,7 @@ class AskGeminiMod(loader.Module):
         if errors:
             raise RuntimeError("; ".join(errors[-3:]))
         raise RuntimeError(
-            "лимит озвучки на сегодня исчерпан во всех моделях "
-            "(на бесплатном тарифе это 10 запросов в день на модель)"
+            "Нет доступной модели озвучки сейчас; проверь квоты в AI Studio."
         )
 
     @staticmethod
