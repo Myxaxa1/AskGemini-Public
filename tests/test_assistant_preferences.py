@@ -26,17 +26,17 @@ aiohttp=NS(ClientError=OSError)
 source=Path(__file__).resolve().parents[1]/"AskGemini.py"
 root=ast.parse(source.read_text())
 cls=next(n for n in root.body if isinstance(n,ast.ClassDef) and n.name=="AskGeminiMod")
-names={"_call","geminido","_gdo_memory_scope","_gdo_memory_notes","_gdo_memory_key","_dialog_enabled","_dialog_rows","_dialog_safe_text","_dialog_remember","_dialog_clear","_dialog_context","_ask_inner"}
+names={"_call","_model_id","_catalog_snapshot","_catalog_family","_catalog_rank","_catalog_chat","_pick","geminido","_gdo_memory_scope","_gdo_memory_notes","_gdo_memory_key","_dialog_enabled","_dialog_rows","_dialog_safe_text","_dialog_remember","_dialog_clear","_dialog_context","_ask_inner"}
 nodes=[n for n in cls.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name in names or n.name.startswith("_assistant_"))]
 for n in nodes:n.decorator_list=[d for d in n.decorator_list if isinstance(d,ast.Name) and d.id=="staticmethod"]
 exec(compile(ast.fix_missing_locations(ast.Module(body=[ast.ClassDef(name="Subject",bases=[],keywords=[],decorator_list=[],body=nodes)],type_ignores=[])),"<preferences>","exec"))
 def fixture(db=None):
     m=Subject();m._db=db or DB();m.config={"dialog_context":True,"system":"safe","api_key":"test","model":"gemini-2.5-flash","auto_switch":True,"keep_history":False}
     m._client=NS(send_file=AsyncMock(return_value=NS(id=88)),get_me=AsyncMock(return_value=NS(id=321)),download_media=AsyncMock())
-    m._gdo_seen_commands={};m._cool={};m.strings={"no_key":"NO_KEY"};m._ask=AsyncMock(return_value=("answer",[]));m._strip_answer_links=lambda x:x;m._chunks=lambda x:[x];m._plan=lambda:{"paid":False};m._history={};m._record=Mock()
+    m._gdo_seen_commands={};m._kid=lambda k:str(k);m._keys=lambda:["test"];m._cool={};m.strings={"no_key":"NO_KEY"};m._ask=AsyncMock(return_value=("answer",[]));m._strip_answer_links=lambda x:x;m._chunks=lambda x:[x];m._plan=lambda:{"paid":False};m._history={};m._record=Mock()
     models=["gemini-2.5-flash","gemini-3.1-flash-lite","gemini-3.1-pro","gemini-3.8-flash","gemini-3.8-flash-preview"]
-    m._api_ids=AsyncMock(return_value=models);m._match=lambda n:(n,"text",10,10,10)
-    m._avail=lambda e:True;m._key_dead=lambda *a:False;m._can=lambda *a:True;m._quota_state=lambda *a:(False,0)
+    m._api_ids=AsyncMock(return_value=models)
+    m._key_dead=lambda k,n:m._quota_state(k,n)[0];m._can=lambda *a:True;m._quota_state=lambda *a:(False,0)
     m._state=Mock(return_value=None);m._set_state=Mock();m._set_model=Mock()
     m._ensure_key=AsyncMock();m._call_rot=AsyncMock(return_value={"candidates":[{"content":{"parts":[{"text":"ok"}]},"finishReason":"STOP"}]})
     return m
@@ -75,7 +75,7 @@ class Preferences(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result,"ok");self.assertEqual(opts["used_model"],m.config["model"])
         m._set_model.assert_not_called()
     async def test_thinking_options_follow_profile_without_changing_manual_default(self):
-        m=fixture();m.config.update({"fast":True,"max_tokens":1600});m._local_now=lambda:datetime.datetime.now(datetime.timezone.utc);m._key=lambda n:n;m._headers=lambda:{}
+        m=fixture();m.config.update({"fast":True,"max_tokens":1600});m._local_now=lambda:datetime.datetime.now(datetime.timezone.utc);m._headers=lambda:{}
         payloads=[]
         class Response:
             status=200;headers={}
