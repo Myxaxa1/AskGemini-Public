@@ -48,12 +48,12 @@ logger = logging.getLogger(__name__)
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 TG_LIMIT = 4000
-PUBLIC_VERSION = "1.0.14"
+PUBLIC_VERSION = "1.0.15"
 # Заполняются только после проверки выделенного публичного бота. Не токены.
 ANALYTICS_RECEIVER_USERNAME = "geminilog_bot"
 ANALYTICS_RECEIVER_ID = 9020401225
 PUBLIC_UPDATE_REPO = "Myxaxa1/AskGemini-Public"
-PUBLIC_MANIFEST_URL = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/manifest.json"
+PUBLIC_MANIFEST_URL = "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/manifest-v2.json"
 MAX_MEDIA_BYTES = 15 * 1024 * 1024  # до этого размера файл отправляется прямо в запросе
 MAX_BIG_BYTES = 200 * 1024 * 1024  # больше — загружаем через Files API (до этого предела)
 # лимиты запросов в день из твоей таблицы AI Studio (меняются командой .geminilimit)
@@ -11219,19 +11219,33 @@ class AskGeminiMod(loader.Module):
             return data
         return None
 
-    async def _public_fetch(self, url, limit=2 * 1024 * 1024):
-        timeout = aiohttp.ClientTimeout(total=35)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(url, allow_redirects=True) as response:
-                response.raise_for_status()
-                chunks = []
-                total = 0
-                async for chunk in response.content.iter_chunked(64 * 1024):
-                    total += len(chunk)
-                    if total > limit:
-                        raise RuntimeError("Файл обновления превышает допустимый размер 2 МБ.")
-                    chunks.append(chunk)
-                return b"".join(chunks)
+    async def _public_fetch(self, url, limit=20 * 1024 * 1024):
+        if not url.startswith("https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/") or not 0<limit<=20*1024*1024:
+            raise RuntimeError("Недопустимый источник или размер обновления.")
+        timeout = aiohttp.ClientTimeout(total=min(240,35+limit//131072),connect=20,sock_read=45)
+        for attempt in range(3):
+            try:
+                async with aiohttp.ClientSession(timeout=timeout) as session:
+                    async with session.get(url, allow_redirects=False) as response:
+                        if response.status in (408,429,500,502,503,504):
+                            raise aiohttp.ClientConnectionError("Временная ошибка GitHub")
+                        if response.status!=200:
+                            raise RuntimeError(f"GitHub вернул HTTP {response.status}.")
+                        stated=response.content_length
+                        if stated is not None and stated>limit:
+                            raise RuntimeError(f"Файл обновления превышает {limit:,} байт.")
+                        data=bytearray()
+                        async for chunk in response.content.iter_chunked(64*1024):
+                            if len(data)+len(chunk)>limit:
+                                raise RuntimeError(f"Файл обновления превышает {limit:,} байт.")
+                            data.extend(chunk)
+                        if not data:
+                            raise aiohttp.ClientConnectionError("Пустой ответ GitHub")
+                        return bytes(data)
+            except (asyncio.TimeoutError,aiohttp.ClientError) as ex:
+                if attempt==2:
+                    raise RuntimeError("GitHub не ответил после трёх попыток загрузки.") from ex
+                await asyncio.sleep(2**attempt)
 
     @staticmethod
     def _public_validate_source(raw):
@@ -11248,7 +11262,9 @@ class AskGeminiMod(loader.Module):
             loader_mod = self.lookup("LoaderMod")
         if loader_mod is None or not callable(getattr(loader_mod, "load_module", None)):
             raise RuntimeError("Штатный загрузчик Hikka не найден. Текущая версия не изменена.")
-        await loader_mod.load_module(source, message, name=None, origin="<string>", save_fs=True)
+        result=await loader_mod.load_module(source, message, name=None, origin="<string>", save_fs=True)
+        if result is False:
+            raise RuntimeError("Hikka отклонила модуль.")
 
 
     async def _public_update_watch(self):
@@ -11306,7 +11322,12 @@ class AskGeminiMod(loader.Module):
                 notes = str(manifest.get("summary") or "Обновление доступно.")
                 await utils.answer(message, f"🆕 <b>Доступно обновление AskGemini</b>\nТекущая версия: <code>{PUBLIC_VERSION}</code>\nНовая версия: <code>{_html.escape(version)}</code>\n\n{_html.escape(notes)}\n\nДля установки: <code>.geminiupdate</code>")
                 return
-            raw = await self._public_fetch(module_url)
+            size=manifest.get("size")
+            if size is not None and (type(size) is not int or not 0<size<=20*1024*1024):
+                raise RuntimeError("Манифест содержит недопустимый размер обновления.")
+            raw = await self._public_fetch(module_url, size or 20*1024*1024)
+            if size is not None and len(raw)!=size:
+                raise RuntimeError("Размер файла обновления не совпадает. Установка отменена.")
             actual = hashlib.sha256(raw).hexdigest()
             if actual != expected:
                 raise RuntimeError("SHA-256 не совпадает. Установка отменена: файл мог быть повреждён.")
@@ -11314,27 +11335,65 @@ class AskGeminiMod(loader.Module):
             current_source = self._public_current_source()
             if not current_source:
                 raise RuntimeError("Не удалось прочитать текущий исходник для резервной копии. Установка отменена.")
-            # Сохраняем предыдущую полную версию до переключения; это позволяет выполнить rollback.
-            self._db.set("AskGeminiPublicUpdater", "backup_source", current_source)
+            # Защищаем откат; старые небольшие копии сохраняем в родном формате.
+            original=current_source.encode("utf-8")
+            self._public_validate_source(original)
+            if len(original)>20*1024*1024:
+                raise RuntimeError("Текущая версия превышает безопасный размер резервной копии.")
+            if len(original)>2*1024*1024:
+                import zlib
+                packed={"code":base64.b64encode(zlib.compress(original)).decode("ascii"),
+                        "size":len(original),"sha256":hashlib.sha256(original).hexdigest()}
+                self._db.set("AskGeminiPublicUpdater","backup_packed",packed)
+                self._db.set("AskGeminiPublicUpdater","backup_source",None)
+            else:
+                self._db.set("AskGeminiPublicUpdater","backup_source",current_source)
+                self._db.set("AskGeminiPublicUpdater","backup_packed",None)
+            self._db.set("AskGeminiPublicUpdater","backup_sha256",hashlib.sha256(original).hexdigest())
             self._db.set("AskGeminiPublicUpdater", "backup_version", PUBLIC_VERSION)
+            try:
+                await self._public_load_source(source, message)
+            except Exception:
+                try:
+                    await self._public_load_source(current_source,message)
+                except Exception:
+                    logger.exception("AskGemini: automatic recovery failed")
+                    raise RuntimeError("Установка и автоматическое восстановление не подтверждены. Используй .geminirollback или переустанови предыдущий файл.")
+                raise RuntimeError("Установка не удалась; предыдущий модуль повторно загружен.")
             self._db.set("AskGeminiPublicUpdater", "installed_version", version)
-            await self._public_load_source(source, message)
         except Exception as e:
             logger.exception("AskGemini public update failed")
-            await utils.answer(message, "❌ <b>Не удалось обновить AskGemini.</b>\n" + _html.escape(str(e)) + "\nТекущий модуль не должен быть заменён.")
+            await utils.answer(message, "❌ <b>Не удалось обновить AskGemini.</b>\n" + _html.escape(str(e)) + "\nПри необходимости: .geminirollback.")
 
     @loader.command()
     async def geminirollback(self, message):
         """— вернуть предыдущую сохранённую версию AskGemini"""
         backup = self._db.get("AskGeminiPublicUpdater", "backup_source", None)
         version = self._db.get("AskGeminiPublicUpdater", "backup_version", "предыдущая")
-        if not isinstance(backup, str) or not backup:
+        packed=self._db.get("AskGeminiPublicUpdater","backup_packed",None)
+        if not isinstance(packed,dict) and (not isinstance(backup,str) or not backup):
             await utils.answer(message, "ℹ️ Резервной копии пока нет. Она появится после первого успешного обновления через <code>.geminiupdate</code>.")
             return
         try:
-            raw = backup.encode("utf-8")
-            self._public_validate_source(raw)
-            await self._public_load_source(backup, message)
+            cap=20*1024*1024
+            if isinstance(packed,dict):
+                import zlib
+                code=packed.get("code")
+                if not isinstance(code,str) or len(code)>((cap+131072+2)//3)*4:
+                    raise RuntimeError("Повреждённая резервная копия.")
+                z=zlib.decompressobj()
+                raw=z.decompress(base64.b64decode(code,validate=True),cap+1)
+                if z.unconsumed_tail or not z.eof or z.unused_data or len(raw)!=packed.get("size") or hashlib.sha256(raw).hexdigest()!=packed.get("sha256"):
+                    raise RuntimeError("Повреждённая резервная копия.")
+            else:
+                if len(backup)>cap:
+                    raise RuntimeError("Слишком большая резервная копия.")
+                raw=backup.encode("utf-8")
+            expected=self._db.get("AskGeminiPublicUpdater","backup_sha256",None)
+            if len(raw)>cap or expected and hashlib.sha256(raw).hexdigest()!=expected:
+                raise RuntimeError("SHA-256 резервной копии не совпадает.")
+            source=self._public_validate_source(raw)
+            await self._public_load_source(source, message)
         except Exception as e:
             logger.exception("AskGemini rollback failed")
             await utils.answer(message, "❌ Не удалось выполнить откат: " + _html.escape(str(e)))
