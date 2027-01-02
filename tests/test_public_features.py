@@ -52,7 +52,7 @@ class DialogMemoryTests(unittest.IsolatedAsyncioTestCase):
         src=SOURCE.read_text(encoding="utf-8")
         tree=ast.parse(src)
         cls=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=="AskGeminiMod")
-        names={"gemini","_gemini","geminido","_handle","_gdo_dialog_answer","_gdo_information",
+        names={"gemini","_gemini","geminido","_handle","_gdo_dialog_answer","_gdo_information","_gdo_text_question","_gdo_fresh_question",
                "_gdo_memory_scope","_dialog_enabled","_dialog_scope","_dialog_rows","_dialog_safe_text",
                "_dialog_remember","_dialog_context","_dialog_followup","_dialog_search_query","_dialog_clear",
                "_strip_answer_links","_chunks","geminiclear"}
