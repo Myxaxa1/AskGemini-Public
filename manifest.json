@@ -1,6 +1,7 @@
 {
-  "version": "1.0.14",
-  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.14.py",
-  "sha256": "a38d591f24760e49e461e5d3e3f9f3febc434659e50bee596408f321acce916b",
-  "summary": "🎨 Убрана старая генерация изображений. Создание и редактирование фото только через FLUX; подключение: .geminihelp flux. Остальные функции без изменений."
+  "version": "1.0.15",
+  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.15.py",
+  "sha256": "5576448b03177901764ed83b955a89fe4bf2a0d92ce84efb6e478f78f6cf28a7",
+  "size": 730704,
+  "summary": "📦 Новый обновлятор: лимит 20 МиБ, повторы загрузки и безопасный откат. Переходная версия совместима со старыми модулями."
 }
