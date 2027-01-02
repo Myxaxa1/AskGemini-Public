@@ -1,7 +1,7 @@
 {
-  "version": "1.0.17",
-  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.17.py",
-  "sha256": "710dcfff3b6ac534b226184857086203ef6446fb79520b77292e736cdc76d691",
-  "size": 817561,
-  "summary": "🧭 Профили моделей и стили ответов, добровольный архив диалога, экспорт и импорт заметок, вопросы без памяти и альтернативный ответ."
+  "version": "1.0.18",
+  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.18.py",
+  "sha256": "4d1390e210aa83ed20ca96deaf0be5e4d2f459978d871d37034651d4c6539669",
+  "size": 809835,
+  "summary": "🧭 Живой каталог моделей Gemini, автоматический выбор, точные ID и локальный учёт расхода. Квоты проекта больше не берутся из устаревшей таблицы."
 }
