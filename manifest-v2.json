@@ -1,0 +1,7 @@
+{
+  "version": "1.0.15",
+  "module_url": "https://raw.githubusercontent.com/Myxaxa1/AskGemini-Public/main/AskGemini-1.0.15.py",
+  "sha256": "5576448b03177901764ed83b955a89fe4bf2a0d92ce84efb6e478f78f6cf28a7",
+  "size": 730704,
+  "summary": "📦 Новый обновлятор: лимит 20 МиБ, повторы загрузки и безопасный откат. Переходная версия совместима со старыми модулями."
+}
