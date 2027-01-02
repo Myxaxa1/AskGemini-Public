@@ -355,7 +355,7 @@ async def main():
     await check_newyear()
     await check_gift_checkout()
     await check_big_update()
-    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10","1.0.11","1.0.12","1.0.13","1.0.14","1.0.15"):
+    for old_ver in ("1.0.7","1.0.8","1.0.9","1.0.10","1.0.11","1.0.12","1.0.13","1.0.14","1.0.15","1.0.16"):
         old_file=ROOT / f"AskGemini-{old_ver}.py"
         if old_ver != version:
             await check_install(old_file.read_bytes(),old_file.name)
@@ -371,3 +371,5 @@ subprocess.check_call([sys.executable,str(ROOT / "tests" / "test_public_features
 
 subprocess.check_call([sys.executable,str(ROOT / "tests" / "test_public_new_tools.py")],cwd=ROOT)
 subprocess.check_call([sys.executable,str(ROOT / "tests" / "test_public_identity.py")],cwd=ROOT)
+
+subprocess.check_call([sys.executable,str(ROOT / "tests" / "test_assistant_preferences.py")],cwd=ROOT)
